@@ -1,7 +1,8 @@
 1. 📌 DESCRIPCIÓN DEL PROCESO
 ________________________________________
-🧠 1.1 Contexto
+🧠 1.1 **Contexto**
 El proceso del comedor universitario pertenece al área de bienestar estudiantil de la Universidad Nacional de Ingeniería. Su función es brindar alimentación a los estudiantes mediante un sistema de turnos presenciales distribuidos en dos puntos de atención: puerta 3 y puerta 5.
+
 Actualmente, el proceso se realiza de forma manual, sin soporte digital.
 ________________________________________
 🎯 1.2 Propósito del proceso
