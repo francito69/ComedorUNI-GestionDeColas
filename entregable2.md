@@ -193,19 +193,6 @@ El sistema va a cambiar:
 
 ---
 
-## USABILIDAD
-
-| Campo     | Valor                             |
-| --------- | --------------------------------- |
-| Fuente    | Estudiante nuevo                  |
-| Estímulo  | Uso por primera vez               |
-| Artefacto | App móvil                         |
-| Entorno   | Sin capacitación                  |
-| Respuesta | El usuario logra entrar a la cola |
-| Medida    | Flujo completado en ≤ 2 pasos     |
-
----
-
 ## ESCALABILIDAD
 
 | Campo     | Valor                               |
