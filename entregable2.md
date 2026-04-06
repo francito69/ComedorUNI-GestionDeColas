@@ -74,31 +74,7 @@ Evitar:
 
 ---
 
-## 4. Usabilidad
-
-### Por qué es relevante
-
-Usuarios = estudiantes apurados, no van a "aprender" tu app
-
-### Riesgo
-
-- no entienden → no usan
-- vuelven al sistema informal
-
-### Impacto
-
-- más simple → menos seguridad
-- más simple → menos control
-
-### Tácticas
-
-- flujo de 1–2 pasos
-- feedback claro ("estás en posición X")
-- notificaciones simples
-
----
-
-## 5. Escalabilidad
+## 4. Escalabilidad
 
 ### Por qué es relevante
 
@@ -125,7 +101,7 @@ Puede crecer:
 
 ---
 
-## 6. Mantenibilidad
+## 5. Mantenibilidad
 
 ### Por qué es relevante
 
