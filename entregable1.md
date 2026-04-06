@@ -60,7 +60,7 @@ Valor generado:
 
 - Los turnos se asignan presencialmente
 
-- Existen múltiples puntos (puerta 3 y 5)
+- Existen múltiples puntos (puerta 4 y 5)
 
 - Cada turno corresponde a un intervalo de tiempo
 
