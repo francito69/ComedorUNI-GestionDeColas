@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS turno_dia (
 -- Mock data: instancias del día actual (los admins crearán las de días futuros)
 INSERT INTO turno_dia (config_id, fecha) VALUES
     (1, CURRENT_DATE),
-    (2, CURRENT_DATE);
+    (2, CURRENT_DATE),
     (3, CURRENT_DATE);  -- turno de prueba, siempre abierto
 
 -- ─────────────────────────────────────────────
