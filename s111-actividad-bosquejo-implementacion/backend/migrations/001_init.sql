@@ -49,10 +49,10 @@ CREATE TABLE IF NOT EXISTS turno_dia (
 
 
 -- Mock data: instancias del día actual (los admins crearán las de días futuros)
-INSERT INTO turno_dia (config_id, fecha) VALUES
-    (1, CURRENT_DATE),
-    (2, CURRENT_DATE),
-    (3, CURRENT_DATE);  -- turno de prueba, siempre abierto
+INSERT INTO turno_dia (config_id, fecha,raciones_max) VALUES
+    (1, CURRENT_DATE, 5000),
+    (2, CURRENT_DATE, 5000),
+    (3, CURRENT_DATE, 10);  -- turno de prueba, siempre abierto
 
 -- ─────────────────────────────────────────────
 --  M2 · Turnos de estudiantes
