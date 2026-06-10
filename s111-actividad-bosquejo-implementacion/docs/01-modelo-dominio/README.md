@@ -66,7 +66,7 @@ Los demás campos como código, correo, fotografía, hora, fecha, número de tur
 
 **6. Diagrama y PlantUML**
 
-![Model Domain](../resources/model_domain.png)
+![Diagrama](../../../resources/img/domain-model.png)
 
 ```plantuml
 @startuml
