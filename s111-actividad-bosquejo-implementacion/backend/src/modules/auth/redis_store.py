@@ -19,10 +19,11 @@ def get_redis() -> redis.Redis:
     return _client
 
 
-def create_session(sid: str, codigo: str, email: str, nombre: str, creditos: int) -> None:
+def create_session(sid: str, codigo: str, email: str, nombre: str, creditos: int, foto_base64: str = "") -> None:
     """
     Crea una sesión para el estudiante.
     Si el usuario ya tiene una sesión activa, la invalida primero (single-session).
+    La foto se guarda en sesión (no en DB) para que siempre refleje la foto vigente en ORCE.
     """
     r = get_redis()
 
@@ -30,7 +31,7 @@ def create_session(sid: str, codigo: str, email: str, nombre: str, creditos: int
     if old_sid and old_sid != sid:
         r.delete(f"session:{old_sid}")
 
-    payload = json.dumps({"codigo": codigo, "email": email, "nombre": nombre, "creditos": creditos})
+    payload = json.dumps({"codigo": codigo, "email": email, "nombre": nombre, "creditos": creditos, "foto_base64": foto_base64})
     r.setex(f"session:{sid}", SESSION_TTL, payload)
     r.setex(f"user_session:{codigo}", SESSION_TTL, sid)
 

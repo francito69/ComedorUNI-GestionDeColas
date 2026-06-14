@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Body, HTTPException
 
 from .biometric import compare_faces
-from .estudiante_repo import get_foto, upsert_estudiante
+from .estudiante_repo import upsert_estudiante
 from .redis_store import create_session, delete_session, get_session
 from .schemas import (
     BiometricVerifyRequest,
@@ -29,7 +29,6 @@ def parse_data(data: ParseDataRequest = Body(...)):
             apellido_paterno=result["apellido_paterno"],
             apellido_materno=result["apellido_materno"],
             email=result["email"],
-            foto_base64=result["foto_base64"],
         )
         print(f"[*] Estudiante guardado en DB: {result['codigo']}")
     except Exception as e:
@@ -44,6 +43,7 @@ def parse_data(data: ParseDataRequest = Body(...)):
         email=result["email"],
         nombre=result["nombre"],
         creditos=result["creditos_llevados"],
+        foto_base64=result["foto_base64"],   # foto vigente de ORCE, no se persiste en DB
     )
 
     return ParseDataResponse(
@@ -61,9 +61,9 @@ def verify_biometric(data: BiometricVerifyRequest = Body(...)):
     if not session:
         raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
 
-    foto_ref = get_foto(session["codigo"])
+    foto_ref = session.get("foto_base64")
     if not foto_ref:
-        raise HTTPException(status_code=404, detail="No hay foto de referencia para este usuario")
+        raise HTTPException(status_code=404, detail="No hay foto de referencia en sesión")
 
     try:
         verified, distance = compare_faces(foto_ref, data.photo_base64)

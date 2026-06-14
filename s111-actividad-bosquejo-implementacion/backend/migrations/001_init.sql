@@ -8,7 +8,6 @@ CREATE TABLE IF NOT EXISTS estudiantes (
     apellido_paterno  VARCHAR(255) NOT NULL,
     apellido_materno  VARCHAR(255),
     email             VARCHAR(255) UNIQUE,
-    foto_base64       TEXT,
     push_token        VARCHAR(255),
     created_at        TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
 );
