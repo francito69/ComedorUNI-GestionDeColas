@@ -21,20 +21,15 @@ router = APIRouter()
 def parse_data(data: ParseDataRequest = Body(...)):
     result = parse_student_data(data.home_html, data.cursos_html, data.datos_html)
 
-    # Persiste en DB (no crítico — si falla, la sesión Redis sigue funcionando)
-    try:
-        upsert_estudiante(
-            codigo=result["codigo"],
-            nombres=result["nombres"],
-            apellido_paterno=result["apellido_paterno"],
-            apellido_materno=result["apellido_materno"],
-            email=result["email"],
-        )
-        print(f"[*] Estudiante guardado en DB: {result['codigo']}")
-    except Exception as e:
-        import traceback
-        print(f"[!] Error al guardar en DB:")
-        traceback.print_exc()
+    # Persiste en DB — obligatorio: sin registro en estudiantes el encolamiento falla por FK
+    upsert_estudiante(
+        codigo=result["codigo"],
+        nombres=result["nombres"],
+        apellido_paterno=result["apellido_paterno"],
+        apellido_materno=result["apellido_materno"],
+        email=result["email"],
+    )
+    print(f"[*] Estudiante guardado en DB: {result['codigo']}")
 
     sid = str(uuid.uuid4())
     create_session(
