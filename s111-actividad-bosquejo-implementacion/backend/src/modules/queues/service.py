@@ -8,15 +8,16 @@ PING_TIMEOUT_SECONDS = 180  # 3 minutos
 
 # ── turno_dia ────────────────────────────────────────────────────────────────
 
-def get_turno_dia_activo() -> Optional[dict]:
+def get_turno_dia_activo(conn=None) -> Optional[dict]:
     """
     Retorna el turno_dia vigente según la hora actual.
     Un turno está activo si hora_apertura <= ahora <= hora_cierre.
+    Acepta conn externo para reutilizar la misma conexión en el WS handler.
     """
     ahora = datetime.now().time()
-    conn = get_db_conn()
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
             cur.execute(
                 """
                 SELECT td.id, td.config_id, tc.tipo,
@@ -43,14 +44,15 @@ def get_turno_dia_activo() -> Optional[dict]:
                 "hora_cierre": row[5], "raciones_max": row[6],
             }
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
-def get_turno_dia_id(config_id: int) -> Optional[int]:
+def get_turno_dia_id(config_id: int, conn=None) -> Optional[int]:
     """Obtiene el turno_dia de hoy para el config dado. Lo crean los admins."""
-    conn = get_db_conn()
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
             cur.execute(
                 "SELECT id FROM turno_dia WHERE config_id = %s AND fecha = CURRENT_DATE AND abierto = TRUE",
                 (config_id,),
@@ -58,7 +60,8 @@ def get_turno_dia_id(config_id: int) -> Optional[int]:
             row = cur.fetchone()
             return row[0] if row else None
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
 def servicio_iniciado(turno_dia: dict) -> bool:
@@ -68,15 +71,16 @@ def servicio_iniciado(turno_dia: dict) -> bool:
 
 # ── turnos ───────────────────────────────────────────────────────────────────
 
-def get_estudiante_id(codigo: str) -> Optional[int]:
-    conn = get_db_conn()
+def get_estudiante_id(codigo: str, conn=None) -> Optional[int]:
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
             cur.execute("SELECT id FROM estudiantes WHERE codigo = %s", (codigo,))
             row = cur.fetchone()
             return row[0] if row else None
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
 def get_push_token(codigo: str) -> Optional[str]:
@@ -271,10 +275,10 @@ def get_turno_actual(turno_dia_id: int) -> int:
         conn.close()
 
 
-def get_turno_by_codigo(codigo: str, turno_dia_id: int) -> Optional[dict]:
-    conn = get_db_conn()
+def get_turno_by_codigo(codigo: str, turno_dia_id: int, conn=None) -> Optional[dict]:
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
             cur.execute(
                 """
                 SELECT t.id, t.numero_turno, t.estado, t.llamado_at, tc.tipo
@@ -293,13 +297,14 @@ def get_turno_by_codigo(codigo: str, turno_dia_id: int) -> Optional[dict]:
             return {"id": row[0], "numero_turno": row[1], "estado": row[2],
                     "llamado_at": row[3], "tipo": row[4]}
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
-def confirmar_turno(turno_id: int, estado_actual: str) -> str:
-    conn = get_db_conn()
+def confirmar_turno(turno_id: int, estado_actual: str, conn=None) -> str:
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
             if estado_actual == "LLAMADO":
                 cur.execute(
                     "UPDATE turnos SET estado='ATENDIDO', confirmado_at=NOW() WHERE id=%s",
@@ -312,24 +317,25 @@ def confirmar_turno(turno_id: int, estado_actual: str) -> str:
                     (turno_id,),
                 )
                 nuevo = "ESPERANDO"
-        conn.commit()
+        _conn.commit()
         return nuevo
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
 # ── llamar siguiente (auto-advance) ─────────────────────────────────────────
 
-def llamar_siguiente(turno_dia_id: int) -> list[dict]:
+def llamar_siguiente(turno_dia_id: int, conn=None) -> list[dict]:
     """
     Llama a todos los alumnos del siguiente turno-grupo.
     El grupo se determina por la posición mínima ESPERANDO y el batch_size
     (raciones_max / 10). Solo actúa si no hay nadie en LLAMADO.
     """
     import math
-    conn = get_db_conn()
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
             cur.execute(
                 "SELECT COUNT(*) FROM turnos WHERE turno_dia_id=%s AND estado='LLAMADO'",
                 (turno_dia_id,),
@@ -337,7 +343,6 @@ def llamar_siguiente(turno_dia_id: int) -> list[dict]:
             if cur.fetchone()[0] > 0:
                 return []
 
-            # Obtener raciones_max para calcular el batch
             cur.execute(
                 """
                 SELECT COALESCE(td.raciones_max, tc.raciones_max)
@@ -350,7 +355,6 @@ def llamar_siguiente(turno_dia_id: int) -> list[dict]:
             raciones_max = (cur.fetchone() or [100])[0]
             batch_size = max(1, math.ceil(raciones_max / 10))
 
-            # Posición mínima ESPERANDO
             cur.execute(
                 "SELECT MIN(numero_turno) FROM turnos WHERE turno_dia_id=%s AND estado='ESPERANDO'",
                 (turno_dia_id,),
@@ -360,12 +364,10 @@ def llamar_siguiente(turno_dia_id: int) -> list[dict]:
                 return []
             min_pos = row[0]
 
-            # Rango de posiciones del turno-grupo al que pertenece min_pos
             turno_grupo = math.ceil(min_pos / batch_size)
             pos_inicio  = (turno_grupo - 1) * batch_size + 1
             pos_fin     = turno_grupo * batch_size
 
-            # Llamar a todos en ese rango
             cur.execute(
                 """
                 UPDATE turnos t SET estado='LLAMADO', llamado_at=NOW(), ultimo_ping=NOW()
@@ -383,10 +385,11 @@ def llamar_siguiente(turno_dia_id: int) -> list[dict]:
                  "turno_grupo": turno_grupo}
                 for r in cur.fetchall()
             ]
-        conn.commit()
+        _conn.commit()
         return llamados
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
 # ── inactividad ──────────────────────────────────────────────────────────────

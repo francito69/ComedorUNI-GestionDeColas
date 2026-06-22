@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Body, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from ...shared.db import db_conn
 from ...shared.rabbitmq import publish
 from ..auth.redis_store import get_session
 from .manager import manager
@@ -253,54 +254,59 @@ async def queue_websocket(ws: WebSocket, sid: str):
             msg = await ws.receive_json()
 
             if msg.get("type") == "ping":
-                turno_dia = get_turno_dia_activo()
-                if turno_dia:
-                    turno_dia_id = get_turno_dia_id(turno_dia["config_id"])
-                    if turno_dia_id:
-                        turno = get_turno_by_codigo(codigo, turno_dia_id)
-                        if turno and turno["estado"] in ("ESPERANDO", "LLAMADO"):
-                            confirmar_turno(turno["id"], "ESPERANDO")
+                with db_conn() as conn:
+                    turno_dia = get_turno_dia_activo(conn)
+                    if turno_dia:
+                        turno_dia_id = get_turno_dia_id(turno_dia["config_id"], conn)
+                        if turno_dia_id:
+                            turno = get_turno_by_codigo(codigo, turno_dia_id, conn)
+                            if turno and turno["estado"] in ("ESPERANDO", "LLAMADO"):
+                                confirmar_turno(turno["id"], "ESPERANDO", conn)
                 await manager.send(codigo, {"type": "pong"})
 
             elif msg.get("type") == "confirmar":
-                turno_dia = get_turno_dia_activo()
-                if not turno_dia:
-                    continue
-                turno_dia_id = get_turno_dia_id(turno_dia["config_id"])
-                turno        = get_turno_by_codigo(codigo, turno_dia_id) if turno_dia_id else None
-                if turno and turno["estado"] == "LLAMADO":
-                    confirmar_turno(turno["id"], "LLAMADO")
-                    estudiante_id = get_estudiante_id(codigo)
-                    await publish("turno.atendido", {
-                        "evento":        "turno.atendido",
-                        "codigo":        codigo,
-                        "estudiante_id": estudiante_id,
-                        "turno_dia_id":  turno_dia_id,
-                        "numero_turno":  turno["numero_turno"],
-                        "tipo_comida":   turno_dia["tipo"],
-                        "timestamp":     _now(),
-                    })
-                    await manager.send(codigo, {
-                        "type":    "estado",
-                        "estado":  "ATENDIDO",
-                        "mensaje": "Turno confirmado. Dirígete al comedor.",
-                    })
-                    for sig in llamar_siguiente(turno_dia_id):
-                        if manager.is_connected(sig["codigo"]):
-                            await manager.send(sig["codigo"], {
-                                "type":    "llamado",
-                                "turno":   sig["numero_turno"],
-                                "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
-                            })
-                        await publish("turno.llamado", {
-                            "evento":       "turno.llamado",
-                            "codigo":       sig["codigo"],
-                            "numero_turno": sig["numero_turno"],
-                            "tipo_comida":  turno_dia["tipo"],
-                            "push_token":   sig["push_token"],
-                            "turno_dia_id": turno_dia_id,
-                            "timestamp":    _now(),
+                with db_conn() as conn:
+                    turno_dia = get_turno_dia_activo(conn)
+                    if not turno_dia:
+                        continue
+                    turno_dia_id  = get_turno_dia_id(turno_dia["config_id"], conn)
+                    turno         = get_turno_by_codigo(codigo, turno_dia_id, conn) if turno_dia_id else None
+                    if not turno or turno["estado"] != "LLAMADO":
+                        continue
+                    confirmar_turno(turno["id"], "LLAMADO", conn)
+                    estudiante_id = get_estudiante_id(codigo, conn)
+                    siguientes    = llamar_siguiente(turno_dia_id, conn)
+
+                await publish("turno.atendido", {
+                    "evento":        "turno.atendido",
+                    "codigo":        codigo,
+                    "estudiante_id": estudiante_id,
+                    "turno_dia_id":  turno_dia_id,
+                    "numero_turno":  turno["numero_turno"],
+                    "tipo_comida":   turno_dia["tipo"],
+                    "timestamp":     _now(),
+                })
+                await manager.send(codigo, {
+                    "type":    "estado",
+                    "estado":  "ATENDIDO",
+                    "mensaje": "Turno confirmado. Dirígete al comedor.",
+                })
+                for sig in siguientes:
+                    if manager.is_connected(sig["codigo"]):
+                        await manager.send(sig["codigo"], {
+                            "type":    "llamado",
+                            "turno":   sig["numero_turno"],
+                            "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
                         })
+                    await publish("turno.llamado", {
+                        "evento":       "turno.llamado",
+                        "codigo":       sig["codigo"],
+                        "numero_turno": sig["numero_turno"],
+                        "tipo_comida":  turno_dia["tipo"],
+                        "push_token":   sig["push_token"],
+                        "turno_dia_id": turno_dia_id,
+                        "timestamp":    _now(),
+                    })
 
     except WebSocketDisconnect:
         manager.disconnect(codigo)
