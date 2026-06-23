@@ -152,6 +152,7 @@ export default function LoginScreen() {
               }
             } catch {}
             setUser({ ...data, queue });
+            registerPushToken(sid);
             const hasActiveQueue = queue &&
               queue.estado !== "CANCELADO" &&
               queue.estado !== "ATENDIDO";
@@ -306,14 +307,18 @@ export default function LoginScreen() {
   const registerPushToken = async (sid: string) => {
     try {
       const { status } = await Notifications.requestPermissionsAsync();
-      if (status !== "granted") return;
+      if (status !== "granted") {
+        console.warn("[!] Permiso de notificaciones denegado");
+        return;
+      }
       const tokenData = await Notifications.getExpoPushTokenAsync();
-      await fetch(`${API_URL}/queue/register-push-token`, {
+      const res = await fetch(`${API_URL}/queue/register-push-token`, {
         method: "POST",
         headers: NGROK_HEADERS,
         body: JSON.stringify({ sid, push_token: tokenData.data }),
       });
-      console.log("[*] Push token registrado:", tokenData.data);
+      if (!res.ok) console.warn("[!] Backend rechazó el push token:", await res.text());
+      else console.log("[*] Push token registrado:", tokenData.data);
     } catch (e) {
       console.warn("[!] No se pudo registrar push token:", e);
     }

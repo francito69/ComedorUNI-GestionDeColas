@@ -49,9 +49,9 @@ CREATE TABLE IF NOT EXISTS turno_dia (
 
 -- Mock data: instancias del día actual (los admins crearán las de días futuros)
 INSERT INTO turno_dia (config_id, fecha,raciones_max) VALUES
-    (1, CURRENT_DATE, 5000),
-    (2, CURRENT_DATE, 5000),
-    (3, CURRENT_DATE, 10);  -- turno de prueba, siempre abierto
+    (1, (NOW() AT TIME ZONE 'America/Lima')::DATE, 5000),
+    (2, (NOW() AT TIME ZONE 'America/Lima')::DATE, 5000),
+    (3, (NOW() AT TIME ZONE 'America/Lima')::DATE, 10);  -- turno de prueba, siempre abierto
 
 -- ─────────────────────────────────────────────
 --  M2 · Turnos de estudiantes
@@ -99,23 +99,23 @@ CREATE TABLE IF NOT EXISTS menu_platos (
     nombre      VARCHAR(255)  NOT NULL
 );
 
--- Mock data: menú del día actual
+-- Mock data: menú del día actual (fecha en timezone Lima)
 INSERT INTO menu_dia (fecha, tipo_comida, energia_kcal, lipidos_g, proteinas_g, carbohidratos_g) VALUES
-    (CURRENT_DATE, 'DESAYUNO', 607.98, 16.83, 19.44,  81.31),
-    (CURRENT_DATE, 'ALMUERZO', 1332.46, 51.11, 43.31, 171.35),
-    (CURRENT_DATE, 'CENA',     1042.36, 27.04, 38.46, 131.83);
+    ((NOW() AT TIME ZONE 'America/Lima')::DATE, 'DESAYUNO', 607.98, 16.83, 19.44,  81.31),
+    ((NOW() AT TIME ZONE 'America/Lima')::DATE, 'ALMUERZO', 1332.46, 51.11, 43.31, 171.35),
+    ((NOW() AT TIME ZONE 'America/Lima')::DATE, 'CENA',     1042.36, 27.04, 38.46, 131.83);
 
 INSERT INTO menu_platos (menu_dia_id, nombre)
 SELECT id, unnest(ARRAY['AVENA CON MEMBRILLO', 'PAN DE TOLETE CON QUESO', 'FRUTA'])
-FROM menu_dia WHERE fecha = CURRENT_DATE AND tipo_comida = 'DESAYUNO';
+FROM menu_dia WHERE fecha = (NOW() AT TIME ZONE 'America/Lima')::DATE AND tipo_comida = 'DESAYUNO';
 
 INSERT INTO menu_platos (menu_dia_id, nombre)
 SELECT id, unnest(ARRAY['SOPA DE FIDEOS', 'ARROZ CHAUFA DE CERDO', 'REFRESCO DE CHICHA MORADA', 'FRUTA'])
-FROM menu_dia WHERE fecha = CURRENT_DATE AND tipo_comida = 'ALMUERZO';
+FROM menu_dia WHERE fecha = (NOW() AT TIME ZONE 'America/Lima')::DATE AND tipo_comida = 'ALMUERZO';
 
 INSERT INTO menu_platos (menu_dia_id, nombre)
 SELECT id, unnest(ARRAY['AJI DE PAVITA PRESADO CON PAPAS', 'ARROZ', 'INFUSION DE CEBADA', 'FRUTA'])
-FROM menu_dia WHERE fecha = CURRENT_DATE AND tipo_comida = 'CENA';
+FROM menu_dia WHERE fecha = (NOW() AT TIME ZONE 'America/Lima')::DATE AND tipo_comida = 'CENA';
 
 -- ─────────────────────────────────────────────
 --  M5 · Seguimiento

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from ...shared.db import db_conn
 from ...shared.rabbitmq import publish
 from ..auth.redis_store import get_session
+from ..reassignment.service import llamar_siguiente
 from .manager import manager
 from .schemas import (
     ConfirmRequest, ConfirmResponse,
@@ -24,9 +25,9 @@ from .service import (
     get_turno_actual,
     get_turno_by_codigo,
     get_turno_dia_activo,
+    get_turno_dia_activo_por_tipo,
+    get_turnos_dia_activos,
     get_turno_hoy_por_codigo,
-    get_push_token,
-    llamar_siguiente,
     posicion_en_cola,
     raciones_usadas,
     save_push_token,
@@ -56,15 +57,20 @@ class PushTokenRequest(BaseModel):
 
 @router.get("/active-service")
 def active_service():
-    """Retorna el turno activo en este momento (público, sin autenticación)."""
-    turno_dia = get_turno_dia_activo()
-    if not turno_dia:
-        return {"activo": False}
+    """Retorna todos los turnos activos en este momento (público, sin autenticación)."""
+    turnos = get_turnos_dia_activos()
+    if not turnos:
+        return {"activo": False, "turnos": []}
     return {
-        "activo":      True,
-        "tipo":        turno_dia["tipo"],
-        "hora_inicio": str(turno_dia["hora_inicio"]),
-        "hora_cierre": str(turno_dia["hora_cierre"]),
+        "activo": True,
+        "turnos": [
+            {
+                "tipo":        t["tipo"],
+                "hora_inicio": str(t["hora_inicio"]),
+                "hora_cierre": str(t["hora_cierre"]),
+            }
+            for t in turnos
+        ],
     }
 
 
@@ -82,9 +88,9 @@ async def join_queue(data: JoinQueueRequest = Body(...)):
     session  = _require_session(data.sid)
     codigo   = session["codigo"]
 
-    turno_dia = get_turno_dia_activo()
+    turno_dia = get_turno_dia_activo_por_tipo(data.tipo)
     if not turno_dia:
-        raise HTTPException(status_code=400, detail="No hay turno activo en este horario")
+        raise HTTPException(status_code=400, detail=f"No hay turno '{data.tipo}' activo en este horario")
 
     estudiante_id = get_estudiante_id(codigo)
     if not estudiante_id:
@@ -160,20 +166,14 @@ async def confirm_presence(data: ConfirmRequest = Body(...)):
     session  = _require_session(data.sid)
     codigo   = session["codigo"]
 
-    turno_dia = get_turno_dia_activo()
-    if not turno_dia:
-        raise HTTPException(status_code=400, detail="No hay turno activo en este horario")
-
-    turno_dia_id = get_turno_dia_id(turno_dia["config_id"])
-    if not turno_dia_id:
-        raise HTTPException(status_code=503, detail="El turno de hoy aún no fue habilitado")
-
-    turno = get_turno_by_codigo(codigo, turno_dia_id)
+    turno = get_turno_activo_por_codigo(codigo)
     if not turno:
         raise HTTPException(status_code=404, detail="No tienes turno activo")
     if turno["estado"] in ("ATENDIDO", "CANCELADO"):
         raise HTTPException(status_code=400, detail=f"Tu turno está {turno['estado']}")
 
+    turno_dia_id = turno["turno_dia_id"]
+    tipo_comida  = turno["tipo"]
     nuevo_estado = confirmar_turno(turno["id"], turno["estado"])
 
     if nuevo_estado == "ATENDIDO":
@@ -185,7 +185,7 @@ async def confirm_presence(data: ConfirmRequest = Body(...)):
             "estudiante_id": estudiante_id,
             "turno_dia_id":  turno_dia_id,
             "numero_turno":  turno["numero_turno"],
-            "tipo_comida":   turno_dia["tipo"],
+            "tipo_comida":   tipo_comida,
             "timestamp":     _now(),
         })
         # Llamar al siguiente turno (grupo completo)
@@ -200,7 +200,7 @@ async def confirm_presence(data: ConfirmRequest = Body(...)):
                 "evento":       "turno.llamado",
                 "codigo":       sig["codigo"],
                 "numero_turno": sig["numero_turno"],
-                "tipo_comida":  turno_dia["tipo"],
+                "tipo_comida":  tipo_comida,
                 "push_token":   sig["push_token"],
                 "turno_dia_id": turno_dia_id,
                 "timestamp":    _now(),
@@ -255,24 +255,18 @@ async def queue_websocket(ws: WebSocket, sid: str):
 
             if msg.get("type") == "ping":
                 with db_conn() as conn:
-                    turno_dia = get_turno_dia_activo(conn)
-                    if turno_dia:
-                        turno_dia_id = get_turno_dia_id(turno_dia["config_id"], conn)
-                        if turno_dia_id:
-                            turno = get_turno_by_codigo(codigo, turno_dia_id, conn)
-                            if turno and turno["estado"] in ("ESPERANDO", "LLAMADO"):
-                                confirmar_turno(turno["id"], "ESPERANDO", conn)
+                    turno = get_turno_activo_por_codigo(codigo, conn)
+                    if turno and turno["estado"] in ("ESPERANDO", "LLAMADO"):
+                        confirmar_turno(turno["id"], "ESPERANDO", conn)
                 await manager.send(codigo, {"type": "pong"})
 
             elif msg.get("type") == "confirmar":
                 with db_conn() as conn:
-                    turno_dia = get_turno_dia_activo(conn)
-                    if not turno_dia:
-                        continue
-                    turno_dia_id  = get_turno_dia_id(turno_dia["config_id"], conn)
-                    turno         = get_turno_by_codigo(codigo, turno_dia_id, conn) if turno_dia_id else None
+                    turno = get_turno_activo_por_codigo(codigo, conn)
                     if not turno or turno["estado"] != "LLAMADO":
                         continue
+                    turno_dia_id  = turno["turno_dia_id"]
+                    tipo_comida   = turno["tipo"]
                     confirmar_turno(turno["id"], "LLAMADO", conn)
                     estudiante_id = get_estudiante_id(codigo, conn)
                     siguientes    = llamar_siguiente(turno_dia_id, conn)
@@ -283,7 +277,7 @@ async def queue_websocket(ws: WebSocket, sid: str):
                     "estudiante_id": estudiante_id,
                     "turno_dia_id":  turno_dia_id,
                     "numero_turno":  turno["numero_turno"],
-                    "tipo_comida":   turno_dia["tipo"],
+                    "tipo_comida":   tipo_comida,
                     "timestamp":     _now(),
                 })
                 await manager.send(codigo, {
@@ -302,7 +296,7 @@ async def queue_websocket(ws: WebSocket, sid: str):
                         "evento":       "turno.llamado",
                         "codigo":       sig["codigo"],
                         "numero_turno": sig["numero_turno"],
-                        "tipo_comida":  turno_dia["tipo"],
+                        "tipo_comida":  tipo_comida,
                         "push_token":   sig["push_token"],
                         "turno_dia_id": turno_dia_id,
                         "timestamp":    _now(),

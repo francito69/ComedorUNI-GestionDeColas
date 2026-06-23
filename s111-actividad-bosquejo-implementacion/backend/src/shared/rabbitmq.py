@@ -25,7 +25,7 @@ async def get_connection() -> aio_pika.RobustConnection:
 
 async def publish(routing_key: str, payload: dict) -> None:
     try:
-        conn    = await get_connection()
+        conn    = await aio_pika.connect_robust(RABBITMQ_URL)
         channel = await conn.channel()
         exchange = await channel.declare_exchange(EXCHANGE_NAME, ExchangeType.TOPIC, durable=True)
         await exchange.publish(
@@ -35,7 +35,7 @@ async def publish(routing_key: str, payload: dict) -> None:
             ),
             routing_key=routing_key,
         )
-        await channel.close()
+        await conn.close()
     except Exception as e:
         print(f"[RabbitMQ] Error publicando '{routing_key}': {e}")
 
