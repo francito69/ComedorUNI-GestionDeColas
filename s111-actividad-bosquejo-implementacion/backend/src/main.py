@@ -11,12 +11,17 @@ from .modules.auth.router import router as auth_router
 from .modules.menu.router import router as menu_router
 from .modules.queues.router import router as queue_router
 from .modules.queues.worker import inactivity_worker
+from .modules.queues.service import ensure_turno_dia_hoy
 from .modules.notifications.consumer import start as start_m4
 from .modules.tracking.consumer import start as start_m5
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    try:
+        ensure_turno_dia_hoy()
+    except Exception as e:
+        print(f"[Setup] Error creando turno_dia: {e}")
     asyncio.create_task(inactivity_worker())
     try:
         await start_m4()

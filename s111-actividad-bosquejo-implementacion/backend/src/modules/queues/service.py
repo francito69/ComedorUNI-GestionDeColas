@@ -12,6 +12,25 @@ def fecha_lima() -> date:
     return datetime.now(LIMA_TZ).date()
 
 
+def ensure_turno_dia_hoy() -> None:
+    """Crea los turno_dia del día Lima si no existen. Se llama al arrancar el backend."""
+    hoy = fecha_lima()
+    conn = get_db_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, tipo, raciones_max FROM turnos_config WHERE activo = TRUE")
+            configs = cur.fetchall()
+            for config_id, tipo, raciones_max in configs:
+                cur.execute(
+                    "INSERT INTO turno_dia (config_id, fecha, raciones_max) VALUES (%s, %s, %s) ON CONFLICT (config_id, fecha) DO NOTHING",
+                    (config_id, hoy, raciones_max),
+                )
+                print(f"[Setup] turno_dia {tipo} {hoy} — OK")
+        conn.commit()
+    finally:
+        conn.close()
+
+
 # ── turno_dia ────────────────────────────────────────────────────────────────
 
 def get_turnos_dia_activos(conn=None) -> list[dict]:
