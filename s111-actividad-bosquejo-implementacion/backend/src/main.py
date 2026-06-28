@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .modules.auth.router import router as auth_router
 from .modules.menu.router import router as menu_router
 from .modules.queues.router import router as queue_router
+from .modules.config.router import router as config_router
 from .modules.queues.worker import inactivity_worker
 from .modules.queues.service import ensure_turno_dia_hoy
 from .modules.notifications.consumer import start as start_m4
@@ -51,3 +52,4 @@ def ping():
 app.include_router(auth_router)
 app.include_router(menu_router)
 app.include_router(queue_router)
+app.include_router(config_router)
