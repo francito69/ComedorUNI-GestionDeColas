@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from ...shared.db import db_conn
 from ...shared.rabbitmq import publish
 from ..auth.redis_store import get_session
+from ..reassignment.service import llamar_siguiente
 from .manager import manager
 from .schemas import (
     ConfirmRequest, ConfirmResponse,
@@ -25,8 +26,6 @@ from .service import (
     get_turno_by_codigo,
     get_turno_dia_activo,
     get_turno_hoy_por_codigo,
-    get_push_token,
-    llamar_siguiente,
     posicion_en_cola,
     raciones_usadas,
     save_push_token,

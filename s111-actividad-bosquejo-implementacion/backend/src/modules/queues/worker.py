@@ -2,12 +2,12 @@ import asyncio
 
 from ...shared.push import send_push
 from ...shared.rabbitmq import publish
+from ..reassignment.service import llamar_siguiente
 from .manager import manager
 from .service import (
     cancelar_inactivos,
     get_turno_dias_en_servicio,
     get_turnos_a_notificar,
-    llamar_siguiente,
 )
 
 INTERVAL_SECONDS = 60
