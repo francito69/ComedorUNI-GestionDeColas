@@ -199,7 +199,8 @@ paths:
       tags:
       - queue
       summary: Active Service
-      description: Retorna el turno activo en este momento (público, sin autenticación).
+      description: Retorna todos los turnos activos en este momento (público, sin
+        autenticación).
       operationId: active_service_queue_active_service_get
       responses:
         '200':
@@ -331,6 +332,172 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /config/turnos:
+    get:
+      tags:
+      - config
+      summary: List Turnos Config Endpoint
+      description: Lista las plantillas de turno configurables (ALMUERZO y CENA).
+      operationId: list_turnos_config_endpoint_config_turnos_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/TurnoConfigResponse'
+                type: array
+                title: Response List Turnos Config Endpoint Config Turnos Get
+  /config/turnos/{tipo}:
+    get:
+      tags:
+      - config
+      summary: Get Turno Config Endpoint
+      description: Retorna la plantilla de un turno (ALMUERZO o CENA).
+      operationId: get_turno_config_endpoint_config_turnos__tipo__get
+      parameters:
+      - name: tipo
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Tipo
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnoConfigResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - config
+      summary: Update Turno Config Endpoint
+      description: 'Actualiza la plantilla de un turno (ALMUERZO o CENA).
+
+        Solo se modifican los campos enviados (horarios, raciones_max, activo).'
+      operationId: update_turno_config_endpoint_config_turnos__tipo__put
+      parameters:
+      - name: tipo
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Tipo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TurnoConfigUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnoConfigResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /config/menu:
+    get:
+      tags:
+      - config
+      summary: Get Menu Dia Endpoint
+      description: Retorna el menú de una fecha (por defecto, hoy en hora Perú).
+      operationId: get_menu_dia_endpoint_config_menu_get
+      parameters:
+      - name: fecha
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Fecha
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuDiaResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - config
+      summary: Create Menu Dia Endpoint
+      description: Registra el menú de una fecha (almuerzo/cena con sus platos).
+      operationId: create_menu_dia_endpoint_config_menu_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuDiaCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuDiaResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - config
+      summary: Update Menu Dia Endpoint
+      description: Edita el menú ya registrado de una fecha.
+      operationId: update_menu_dia_endpoint_config_menu_put
+      parameters:
+      - name: fecha
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          title: Fecha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuDiaUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuDiaResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     BiometricVerifyRequest:
@@ -404,9 +571,13 @@ components:
         sid:
           type: string
           title: Sid
+        tipo:
+          type: string
+          title: Tipo
       type: object
       required:
       - sid
+      - tipo
       title: JoinQueueRequest
     JoinQueueResponse:
       properties:
@@ -635,6 +806,75 @@ components:
       - sid
       - push_token
       title: PushTokenRequest
+    TurnoConfigResponse:
+      properties:
+        id:
+          type: integer
+          title: Id
+        tipo:
+          type: string
+          title: Tipo
+        hora_apertura:
+          type: string
+          format: time
+          title: Hora Apertura
+        hora_inicio:
+          type: string
+          format: time
+          title: Hora Inicio
+        hora_cierre:
+          type: string
+          format: time
+          title: Hora Cierre
+        raciones_max:
+          type: integer
+          title: Raciones Max
+        activo:
+          type: boolean
+          title: Activo
+      type: object
+      required:
+      - id
+      - tipo
+      - hora_apertura
+      - hora_inicio
+      - hora_cierre
+      - raciones_max
+      - activo
+      title: TurnoConfigResponse
+    TurnoConfigUpdateRequest:
+      properties:
+        hora_apertura:
+          anyOf:
+          - type: string
+            format: time
+          - type: 'null'
+          title: Hora Apertura
+        hora_inicio:
+          anyOf:
+          - type: string
+            format: time
+          - type: 'null'
+          title: Hora Inicio
+        hora_cierre:
+          anyOf:
+          - type: string
+            format: time
+          - type: 'null'
+          title: Hora Cierre
+        raciones_max:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Raciones Max
+        activo:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Activo
+      type: object
+      title: TurnoConfigUpdateRequest
+      description: 'Actualización parcial: solo se modifican los campos enviados.'
     TurnoStatusResponse:
       properties:
         numero_turno:
