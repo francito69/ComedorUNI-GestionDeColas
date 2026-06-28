@@ -58,7 +58,7 @@ async def inactivity_worker():
                     codigo     = llamado["codigo"]
                     numero     = llamado["numero_turno"]
                     push_token = llamado["push_token"]
-                    print(f"[Queue] Llamando turno #{numero} — alumno {codigo}")
+                    print(f"[Queue] Llamando turno #{numero} — alumno {codigo} — push_token: {push_token}")
 
                     if manager.is_connected(codigo):
                         await manager.send(codigo, {

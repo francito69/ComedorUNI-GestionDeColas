@@ -22,7 +22,9 @@ async def _handle(message: aio_pika.IncomingMessage) -> None:
             push_token = payload.get("push_token")
             numero     = payload.get("numero_turno")
 
+            print(f"[M4] Mensaje recibido: evento={evento}, push_token={push_token}, numero={numero}")
             if not push_token or not evento:
+                print(f"[M4] Descartando — falta push_token o evento")
                 return
 
             title, body = MENSAJES.get(evento, ("Comedor UNI", "Tienes una notificación"))

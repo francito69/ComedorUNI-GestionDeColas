@@ -1,18 +1,42 @@
 from datetime import date, datetime
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from ...shared.db import get_db_conn
 
 PING_TIMEOUT_SECONDS = 180  # 3 minutos
+LIMA_TZ = ZoneInfo("America/Lima")
+
+
+def fecha_lima() -> date:
+    return datetime.now(LIMA_TZ).date()
+
+
+def ensure_turno_dia_hoy() -> None:
+    """Crea los turno_dia del día Lima si no existen. Se llama al arrancar el backend."""
+    hoy = fecha_lima()
+    conn = get_db_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, tipo, raciones_max FROM turnos_config WHERE activo = TRUE")
+            configs = cur.fetchall()
+            for config_id, tipo, raciones_max in configs:
+                cur.execute(
+                    "INSERT INTO turno_dia (config_id, fecha, raciones_max) VALUES (%s, %s, %s) ON CONFLICT (config_id, fecha) DO NOTHING",
+                    (config_id, hoy, raciones_max),
+                )
+                print(f"[Setup] turno_dia {tipo} {hoy} — OK")
+        conn.commit()
+    finally:
+        conn.close()
 
 
 # ── turno_dia ────────────────────────────────────────────────────────────────
 
-def get_turno_dia_activo(conn=None) -> Optional[dict]:
+def get_turnos_dia_activos(conn=None) -> list[dict]:
     """
-    Retorna el turno_dia vigente según la hora actual.
+    Retorna todos los turno_dia vigentes según la hora actual.
     Un turno está activo si hora_apertura <= ahora <= hora_cierre.
-    Acepta conn externo para reutilizar la misma conexión en el WS handler.
     """
     ahora = datetime.now().time()
     _conn = conn or get_db_conn()
@@ -27,25 +51,40 @@ def get_turno_dia_activo(conn=None) -> Optional[dict]:
                        COALESCE(td.raciones_max,  tc.raciones_max)  AS raciones_max
                 FROM turno_dia td
                 JOIN turnos_config tc ON tc.id = td.config_id
-                WHERE td.fecha    = CURRENT_DATE
+                WHERE td.fecha    = %s
                   AND td.abierto  = TRUE
                   AND tc.activo   = TRUE
                   AND COALESCE(td.hora_apertura, tc.hora_apertura) <= %s
                   AND COALESCE(td.hora_cierre,   tc.hora_cierre)   >= %s
                 """,
-                (ahora, ahora),
+                (fecha_lima(), ahora, ahora),
             )
-            row = cur.fetchone()
-            if not row:
-                return None
-            return {
-                "id": row[0], "config_id": row[1], "tipo": row[2],
-                "hora_apertura": row[3], "hora_inicio": row[4],
-                "hora_cierre": row[5], "raciones_max": row[6],
-            }
+            rows = cur.fetchall()
+            return [
+                {
+                    "id": r[0], "config_id": r[1], "tipo": r[2],
+                    "hora_apertura": r[3], "hora_inicio": r[4],
+                    "hora_cierre": r[5], "raciones_max": r[6],
+                }
+                for r in rows
+            ]
     finally:
         if conn is None:
             _conn.close()
+
+
+def get_turno_dia_activo(conn=None) -> Optional[dict]:
+    """Compatibilidad: retorna el primer turno activo (para WS y confirm)."""
+    turnos = get_turnos_dia_activos(conn)
+    return turnos[0] if turnos else None
+
+
+def get_turno_dia_activo_por_tipo(tipo: str, conn=None) -> Optional[dict]:
+    turnos = get_turnos_dia_activos(conn)
+    for t in turnos:
+        if t["tipo"] == tipo:
+            return t
+    return None
 
 
 def get_turno_dia_id(config_id: int, conn=None) -> Optional[int]:
@@ -54,8 +93,8 @@ def get_turno_dia_id(config_id: int, conn=None) -> Optional[int]:
     try:
         with _conn.cursor() as cur:
             cur.execute(
-                "SELECT id FROM turno_dia WHERE config_id = %s AND fecha = CURRENT_DATE AND abierto = TRUE",
-                (config_id,),
+                "SELECT id FROM turno_dia WHERE config_id = %s AND fecha = %s AND abierto = TRUE",
+                (config_id, fecha_lima()),
             )
             row = cur.fetchone()
             return row[0] if row else None
@@ -123,28 +162,33 @@ def raciones_usadas(turno_dia_id: int) -> int:
         conn.close()
 
 
-def get_turno_activo_por_codigo(codigo: str) -> Optional[dict]:
+def get_turno_activo_por_codigo(codigo: str, conn=None) -> Optional[dict]:
     """Busca el turno activo del estudiante en el día de hoy sin importar el horario."""
-    conn = get_db_conn()
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT t.id, t.numero_turno, t.estado
+                SELECT t.id, t.numero_turno, t.estado, t.turno_dia_id, tc.tipo
                 FROM turnos t
                 JOIN turno_dia td ON td.id = t.turno_dia_id
+                JOIN turnos_config tc ON tc.id = td.config_id
                 JOIN estudiantes e ON e.id = t.estudiante_id
                 WHERE e.codigo = %s
-                  AND td.fecha = CURRENT_DATE
+                  AND td.fecha = %s
                   AND t.estado NOT IN ('CANCELADO', 'ATENDIDO')
                 LIMIT 1
                 """,
-                (codigo,),
+                (codigo, fecha_lima()),
             )
             row = cur.fetchone()
-            return {"id": row[0], "numero_turno": row[1], "estado": row[2]} if row else None
+            return {
+                "id": row[0], "numero_turno": row[1], "estado": row[2],
+                "turno_dia_id": row[3], "tipo": row[4],
+            } if row else None
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
 def cancelar_turno(turno_id: int) -> None:
@@ -182,12 +226,12 @@ def turno_existente(estudiante_id: int, turno_dia_id: int) -> Optional[dict]:
 
 
 def siguiente_numero(turno_dia_id: int, raciones_max: int = 0) -> int:
-    """Posición de llegada individual: MAX + 1."""
+    """Posición en cola: cuenta solo turnos activos (excluye CANCELADO)."""
     conn = get_db_conn()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT COALESCE(MAX(numero_turno), 0) + 1 FROM turnos WHERE turno_dia_id = %s",
+                "SELECT COUNT(*) + 1 FROM turnos WHERE turno_dia_id = %s AND estado NOT IN ('CANCELADO', 'ATENDIDO')",
                 (turno_dia_id,),
             )
             return cur.fetchone()[0]
@@ -343,12 +387,12 @@ def get_turno_hoy_por_codigo(codigo: str) -> Optional[dict]:
                 JOIN turnos_config tc ON tc.id = td.config_id
                 JOIN estudiantes e ON e.id = t.estudiante_id
                 WHERE e.codigo = %s
-                  AND td.fecha = CURRENT_DATE
+                  AND td.fecha = %s
                   AND t.estado != 'CANCELADO'
                 ORDER BY t.numero_turno ASC
                 LIMIT 1
                 """,
-                (codigo,),
+                (codigo, fecha_lima()),
             )
             row = cur.fetchone()
             if not row:
@@ -378,8 +422,9 @@ def get_turnos_a_notificar() -> list[dict]:
                 JOIN turno_dia td ON td.id = t.turno_dia_id
                 WHERE t.estado = 'LLAMADO'
                   AND t.ultimo_ping < NOW() - INTERVAL '3 minutes'
-                  AND td.fecha = CURRENT_DATE
-                """
+                  AND td.fecha = %s
+                """,
+                (fecha_lima(),)
             )
             return [
                 {"id": r[0], "estado": r[1], "codigo": r[2],
@@ -407,12 +452,12 @@ def cancelar_inactivos() -> list[str]:
                 WHERE t.estudiante_id = e.id
                   AND t.estado = 'LLAMADO'
                   AND t.ultimo_ping < NOW() - INTERVAL '3 minutes'
-                RETURNING e.codigo, t.turno_dia_id
+                RETURNING e.codigo, t.turno_dia_id, e.push_token
                 """
             )
             rows = cur.fetchall()
         conn.commit()
-        return [{"codigo": r[0], "turno_dia_id": r[1]} for r in rows]
+        return [{"codigo": r[0], "turno_dia_id": r[1], "push_token": r[2]} for r in rows]
     finally:
         conn.close()
 
@@ -427,12 +472,12 @@ def get_turno_dias_en_servicio() -> list[int]:
                 """
                 SELECT td.id FROM turno_dia td
                 JOIN turnos_config tc ON tc.id = td.config_id
-                WHERE td.fecha   = CURRENT_DATE
+                WHERE td.fecha   = %s
                   AND td.abierto = TRUE
                   AND tc.hora_inicio <= %s
                   AND COALESCE(td.hora_cierre, tc.hora_cierre) >= %s
                 """,
-                (ahora, ahora),
+                (fecha_lima(), ahora, ahora),
             )
             return [r[0] for r in cur.fetchall()]
     finally:

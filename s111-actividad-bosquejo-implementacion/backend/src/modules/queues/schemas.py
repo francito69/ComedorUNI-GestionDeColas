@@ -5,6 +5,7 @@ from typing import Optional
 
 class JoinQueueRequest(BaseModel):
     sid: str
+    tipo: str  # 'ALMUERZO' | 'CENA' | 'PRUEBA'
 
 
 class JoinQueueResponse(BaseModel):
