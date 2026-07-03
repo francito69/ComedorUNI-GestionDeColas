@@ -3,112 +3,104 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
-import styled from 'styled-components/native';
-
-const Container = styled(SafeAreaView)`
-  flex: 1;
-  background-color: ${Colors.light.background};
-`;
-
-const Content = styled.View`
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: 30px;
-`;
-
-const ErrorIconContainer = styled.View`
-  width: 100px;
-  height: 100px;
-  background-color: ${Colors.light.maroonExtraLight};
-  border-radius: 50px;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 40px;
-`;
-
-const Title = styled.Text`
-  font-size: 28px;
-  font-weight: 800;
-  color: ${Colors.light.text};
-  text-align: center;
-`;
-
-const Description = styled.Text`
-  font-size: 16px;
-  color: ${Colors.light.gray};
-  text-align: center;
-  margin-top: 15px;
-  line-height: 24px;
-`;
-
-const ButtonContainer = styled.View`
-  width: 100%;
-  margin-top: 60px;
-`;
-
-const RetryButton = styled.TouchableOpacity`
-  background-color: ${Colors.light.maroon};
-  padding: 18px;
-  border-radius: 18px;
-  align-items: center;
-  width: 100%;
-  elevation: 4;
-  shadow-color: ${Colors.light.maroon};
-  shadow-offset: 0px 4px;
-  shadow-opacity: 0.2;
-  shadow-radius: 8px;
-`;
-
-const RetryButtonText = styled.Text`
-  color: white;
-  font-size: 16px;
-  font-weight: 700;
-`;
-
-const HelpButton = styled.TouchableOpacity`
-  padding: 18px;
-  align-items: center;
-  margin-top: 10px;
-`;
-
-const HelpButtonText = styled.Text`
-  color: ${Colors.light.gray};
-  font-size: 14px;
-  font-weight: 600;
-`;
 
 export default function DeniedScreen() {
   const router = useRouter();
 
   return (
-    <Container>
+    <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
-      <Content>
-        <ErrorIconContainer>
+      <View style={styles.content}>
+        <View style={styles.errorIconContainer}>
           <Feather name="shield-off" size={45} color={Colors.light.maroon} />
-        </ErrorIconContainer>
+        </View>
 
-        <Title>Acceso Denegado</Title>
-        <Description>
+        <Text style={styles.title}>Acceso Denegado</Text>
+        <Text style={styles.description}>
           Parece que no tienes los permisos necesarios o no estás usando un correo institucional @uni.pe.
-        </Description>
+        </Text>
 
-        <ButtonContainer>
-          <RetryButton onPress={() => router.back()}>
-            <RetryButtonText>Volver a Intentar</RetryButtonText>
-          </RetryButton>
+        <View style={styles.buttonContainer}>
+          <TouchableOpacity style={styles.retryButton} onPress={() => router.back()}>
+            <Text style={styles.retryButtonText}>Volver a Intentar</Text>
+          </TouchableOpacity>
 
-          <HelpButton>
-            <HelpButtonText>Contactar Soporte</HelpButtonText>
-          </HelpButton>
-        </ButtonContainer>
+          <TouchableOpacity style={styles.helpButton}>
+            <Text style={styles.helpButtonText}>Contactar Soporte</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={{ marginTop: 40, flexDirection: 'row', alignItems: 'center', opacity: 0.5 }}>
            <Ionicons name="information-circle" size={18} color={Colors.light.gray} />
            <Text style={{ marginLeft: 6, fontSize: 12, color: Colors.light.gray }}>Verifica tu conexión y cuenta</Text>
         </View>
-      </Content>
-    </Container>
+      </View>
+    </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.light.background,
+  },
+  content: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 30,
+  },
+  errorIconContainer: {
+    width: 100,
+    height: 100,
+    backgroundColor: Colors.light.maroonExtraLight,
+    borderRadius: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 40,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: Colors.light.text,
+    textAlign: 'center',
+  },
+  description: {
+    fontSize: 16,
+    color: Colors.light.gray,
+    textAlign: 'center',
+    marginTop: 15,
+    lineHeight: 24,
+  },
+  buttonContainer: {
+    width: '100%',
+    marginTop: 60,
+  },
+  retryButton: {
+    backgroundColor: Colors.light.maroon,
+    padding: 18,
+    borderRadius: 18,
+    alignItems: 'center',
+    width: '100%',
+    elevation: 4,
+    shadowColor: Colors.light.maroon,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+  },
+  retryButtonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  helpButton: {
+    padding: 18,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  helpButtonText: {
+    color: Colors.light.gray,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+});

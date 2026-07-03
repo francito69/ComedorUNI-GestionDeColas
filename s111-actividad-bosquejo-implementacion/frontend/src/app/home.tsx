@@ -42,7 +42,7 @@ export default function HomeScreen() {
   const [menuLoading, setMenuLoading] = useState(true);
   const [joiningQueue, setJoiningQueue] = useState(false);
   const [expandedMeal, setExpandedMeal] = useState<string | null>("ALMUERZO");
-  const [activeTurnos, setActiveTurnos] = useState<{ tipo: string }[]>([]);
+  const [activeService, setActiveService] = useState<{ tipo: string } | null>(null);
 
   useEffect(() => {
     fetchMenu();
@@ -74,14 +74,15 @@ export default function HomeScreen() {
       const res = await fetch(`${API_URL}/queue/active-service`, { headers: NGROK_HEADERS });
       if (res.ok) {
         const data = await res.json();
-        setActiveTurnos(data.activo ? data.turnos : []);
+        if (data.activo) setActiveService(data);
+        else setActiveService(null);
       }
     } catch {}
   };
 
   const fetchMenu = async () => {
     try {
-      const res = await fetch(`${API_URL}/menu`, { headers: NGROK_HEADERS });
+      const res = await fetch(`${API_URL}/menu`);
       const data = await res.json();
       setMenu(data);
     } catch {
@@ -91,14 +92,14 @@ export default function HomeScreen() {
     }
   };
 
-  const handleJoinQueue = async (tipo: string) => {
+  const handleJoinQueue = async () => {
     if (!user) return;
     setJoiningQueue(true);
     try {
       const res = await fetch(`${API_URL}/queue/join`, {
         method: "POST",
         headers: NGROK_HEADERS,
-        body: JSON.stringify({ sid: user.sid, tipo }),
+        body: JSON.stringify({ sid: user.sid }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -184,28 +185,23 @@ export default function HomeScreen() {
                   : `Posición #${user.queue.numero_turno}`}
               </Text>
             </TouchableOpacity>
-          ) : activeTurnos.length > 0 ? (
-            activeTurnos.map((t) => (
-              <TouchableOpacity
-                key={t.tipo}
-                style={[styles.joinBtn, joiningQueue && { opacity: 0.7 }, { marginBottom: 8 }]}
-                onPress={() => handleJoinQueue(t.tipo)}
-                disabled={joiningQueue}
-              >
-                {joiningQueue ? (
-                  <ActivityIndicator color="white" />
-                ) : (
-                  <>
-                    <MaterialCommunityIcons name="silverware-fork-knife" size={22} color="white" />
-                    <Text style={styles.queueBtnText}>Unirse a la cola de {t.tipo}</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            ))
           ) : (
-            <Text style={{ textAlign: "center", color: "#888", marginVertical: 12 }}>
-              No hay cola activa en este momento
-            </Text>
+            <TouchableOpacity
+              style={[styles.joinBtn, joiningQueue && { opacity: 0.7 }]}
+              onPress={handleJoinQueue}
+              disabled={joiningQueue}
+            >
+              {joiningQueue ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <>
+                  <MaterialCommunityIcons name="silverware-fork-knife" size={22} color="white" />
+                  <Text style={styles.queueBtnText}>
+                    Unirse a la cola de {activeService?.tipo ?? "…"}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
           )}
         </View>
 

@@ -18,112 +18,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { ScrollView } from "react-native";
 import { WebView } from "react-native-webview";
-import styled from "styled-components/native";
 import { Colors } from "../constants/theme";
 import { useUser } from "../constants/UserContext";
 
 import { API_URL, NGROK_HEADERS } from "../constants/api";
 const { height } = Dimensions.get("window");
-
-const MainContainer = styled.ScrollView`
-  flex: 1;
-  background-color: ${Colors.light.background};
-`;
-
-const HeaderContent = styled.View`
-  height: ${height * 0.4}px;
-  align-items: center;
-  justify-content: center;
-`;
-
-const ContentCard = styled.View`
-  background-color: white;
-  border-top-left-radius: 40px;
-  border-top-right-radius: 40px;
-  margin-top: -40px;
-  padding: 40px 30px;
-  align-items: center;
-  min-height: ${height * 0.6}px;
-  elevation: 10;
-  shadow-color: #000;
-  shadow-offset: 0px -4px;
-  shadow-opacity: 0.1;
-  shadow-radius: 10px;
-`;
-
-const LogoWrapper = styled.View`
-  width: 120px;
-  height: 120px;
-  background-color: rgba(255, 255, 255, 0.2);
-  border-radius: 60px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-`;
-
-const Title = styled.Text`
-  font-size: 24px;
-  font-weight: 900;
-  color: ${Colors.light.text};
-  text-align: center;
-  margin-top: 20px;
-  letter-spacing: 0.5px;
-`;
-
-const Subtitle = styled.Text`
-  font-size: 14px;
-  font-weight: 600;
-  color: ${Colors.light.maroon};
-  text-align: center;
-  margin-top: 8px;
-  letter-spacing: 2px;
-  opacity: 0.8;
-`;
-
-const Description = styled.Text`
-  font-size: 15px;
-  color: ${Colors.light.gray};
-  text-align: center;
-  margin-top: 20px;
-  line-height: 22px;
-  padding: 0 10px;
-`;
-
-const SyncButton = styled.TouchableOpacity`
-  background-color: ${Colors.light.maroon};
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 20px;
-  border-radius: 16px;
-  margin-top: 30px;
-  width: 100%;
-  elevation: 4;
-`;
-
-const SyncButtonText = styled.Text`
-  color: white;
-  font-size: 16px;
-  font-weight: 700;
-  margin-left: 12px;
-`;
-
-const SyncCard = styled.View`
-  width: 100%;
-  background-color: ${Colors.light.maroon};
-  border-radius: 20px;
-  padding: 25px;
-  margin-top: 30px;
-  align-items: center;
-`;
-
-const CreditValue = styled.Text`
-  font-size: 50px;
-  font-weight: 900;
-  color: white;
-  margin: 10px 0;
-`;
 
 export default function LoginScreen() {
   const { setUser } = useUser();
@@ -574,14 +475,14 @@ export default function LoginScreen() {
   // ── Pantalla principal ───────────────────────────────────────────────────────
   return (
     <View style={{ flex: 1 }}>
-      <MainContainer bounces={false} showsVerticalScrollIndicator={false}>
+      <ScrollView style={sc.mainContainer} bounces={false} showsVerticalScrollIndicator={false}>
         <StatusBar barStyle="light-content" />
         <LinearGradient
           colors={[Colors.light.maroon, Colors.light.maroonLight]}
           style={{ width: "100%" }}
         >
-          <HeaderContent>
-            <LogoWrapper>
+          <View style={sc.headerContent}>
+            <View style={sc.logoWrapper}>
               <Image
                 source={require("../assets/images/UNI.png")}
                 style={{
@@ -591,13 +492,13 @@ export default function LoginScreen() {
                   tintColor: "white",
                 }}
               />
-            </LogoWrapper>
-          </HeaderContent>
+            </View>
+          </View>
         </LinearGradient>
 
-        <ContentCard>
-          <Title>COMEDOR UNIVERSITARIO</Title>
-          <Subtitle>VERIFICACIÓN ACADÉMICA</Subtitle>
+        <View style={sc.contentCard}>
+          <Text style={sc.title}>COMEDOR UNIVERSITARIO</Text>
+          <Text style={sc.subtitle}>VERIFICACIÓN ACADÉMICA</Text>
 
           {loading ? (
             <View style={{ marginTop: 40, alignItems: "center" }}>
@@ -614,18 +515,18 @@ export default function LoginScreen() {
             </View>
           ) : syncStatus === "none" ? (
             <>
-              <Description>
+              <Text style={sc.description}>
                 Ingresa al portal de Alumnos UNI para verificar tus créditos y
                 elegibilidad.
-              </Description>
-              <SyncButton onPress={startLogin}>
+              </Text>
+              <TouchableOpacity style={sc.syncButton} onPress={startLogin}>
                 <Ionicons name="logo-google" size={20} color="white" />
-                <SyncButtonText>Continuar con Google</SyncButtonText>
-              </SyncButton>
+                <Text style={sc.syncButtonText}>Continuar con Google</Text>
+              </TouchableOpacity>
             </>
           ) : (
             <>
-              <SyncCard>
+              <View style={sc.syncCard}>
                 <MaterialCommunityIcons
                   name="star-circle"
                   size={40}
@@ -641,8 +542,8 @@ export default function LoginScreen() {
                 >
                   CRÉDITOS LLEVADOS
                 </Text>
-                <CreditValue>{totalCredits}</CreditValue>
-              </SyncCard>
+                <Text style={sc.creditValue}>{totalCredits}</Text>
+              </View>
 
               <TouchableOpacity
                 onPress={() => {
@@ -677,8 +578,8 @@ export default function LoginScreen() {
               VRAD - UNI 2024
             </Text>
           </View>
-        </ContentCard>
-      </MainContainer>
+        </View>
+      </ScrollView>
 
       {/* WebView con incognito={true} y KEY dinámica para forzar reset */}
       <View
@@ -849,3 +750,98 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
 });
+
+const sc = StyleSheet.create({
+  mainContainer: {
+    flex: 1,
+    backgroundColor: Colors.light.background,
+  },
+  headerContent: {
+    height: height * 0.4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  contentCard: {
+    backgroundColor: "white",
+    borderTopLeftRadius: 40,
+    borderTopRightRadius: 40,
+    marginTop: -40,
+    padding: 40,
+    paddingHorizontal: 30,
+    alignItems: "center",
+    minHeight: height * 0.6,
+    elevation: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+  },
+  logoWrapper: {
+    width: 120,
+    height: 120,
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    borderRadius: 60,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.3)",
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: "900",
+    color: Colors.light.text,
+    textAlign: "center",
+    marginTop: 20,
+    letterSpacing: 0.5,
+  },
+  subtitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: Colors.light.maroon,
+    textAlign: "center",
+    marginTop: 8,
+    letterSpacing: 2,
+    opacity: 0.8,
+  },
+  description: {
+    fontSize: 15,
+    color: Colors.light.gray,
+    textAlign: "center",
+    marginTop: 20,
+    lineHeight: 22,
+    paddingHorizontal: 10,
+  },
+  syncButton: {
+    backgroundColor: Colors.light.maroon,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+    paddingHorizontal: 20,
+    borderRadius: 16,
+    marginTop: 30,
+    width: "100%",
+    elevation: 4,
+  },
+  syncButtonText: {
+    color: "white",
+    fontSize: 16,
+    fontWeight: "700",
+    marginLeft: 12,
+  },
+  syncCard: {
+    width: "100%",
+    backgroundColor: Colors.light.maroon,
+    borderRadius: 20,
+    padding: 25,
+    marginTop: 30,
+    alignItems: "center",
+  },
+  creditValue: {
+    fontSize: 50,
+    fontWeight: "900",
+    color: "white",
+    marginVertical: 10,
+  },
+});
+
