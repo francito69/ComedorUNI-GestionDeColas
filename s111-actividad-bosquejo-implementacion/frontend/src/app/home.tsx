@@ -74,7 +74,7 @@ export default function HomeScreen() {
       const res = await fetch(`${API_URL}/queue/active-service`, { headers: NGROK_HEADERS });
       if (res.ok) {
         const data = await res.json();
-        if (data.activo) setActiveService(data);
+        if (data.activo && data.turnos?.length) setActiveService({ tipo: data.turnos[0].tipo });
         else setActiveService(null);
       }
     } catch {}
@@ -94,12 +94,16 @@ export default function HomeScreen() {
 
   const handleJoinQueue = async () => {
     if (!user) return;
+    if (!activeService?.tipo) {
+      Alert.alert("Cola", "No hay un turno activo en este horario");
+      return;
+    }
     setJoiningQueue(true);
     try {
       const res = await fetch(`${API_URL}/queue/join`, {
         method: "POST",
         headers: NGROK_HEADERS,
-        body: JSON.stringify({ sid: user.sid }),
+        body: JSON.stringify({ sid: user.sid, tipo: activeService.tipo }),
       });
       const data = await res.json();
       if (res.ok) {
