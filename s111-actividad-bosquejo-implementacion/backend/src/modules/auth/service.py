@@ -34,25 +34,10 @@ def parse_student_data(home_html: str, cursos_html: str, datos_html: str = "") -
 
     print(f"[*] Nombre: {nombre} | Código: {codigo} | Email: {email} | Foto: {'sí' if foto_base64 else 'no'}")
 
-    # Créditos desde cursos
-    creditos = 0
+    # Créditos desde cursos: suma de la tabla, solo cursos con Condición "Normal"
     soup_cursos = BeautifulSoup(cursos_html, "html.parser")
-    label = soup_cursos.find(
-        "small",
-        string=re.compile(r"Cr[eé]ditos\s+[Ll]levados", re.IGNORECASE),
-    )
-    if label:
-        num_tag = label.parent.find("h5") if label.parent else None
-        if num_tag:
-            try:
-                creditos = int(num_tag.get_text(strip=True))
-                print(f"[*] Créditos: {creditos}")
-            except Exception as e:
-                print(f"[!] Error convirtiendo créditos: {e}")
-        else:
-            print("[!] No se encontró etiqueta h5")
-    else:
-        print("[!] No se encontró la etiqueta 'Créditos Llevados'")
+    creditos = _sum_creditos_normales(soup_cursos)
+    print(f"[*] Créditos (condición Normal): {creditos}")
 
     return {
         "nombre": nombre,
@@ -64,6 +49,46 @@ def parse_student_data(home_html: str, cursos_html: str, datos_html: str = "") -
         "creditos_llevados": creditos,
         "foto_base64": foto_base64,
     }
+
+
+def _sum_creditos_normales(soup: BeautifulSoup) -> int:
+    """
+    Recorre la tabla de cursos y suma los créditos de los cursos cuya
+    Condición es "Normal" (excluye Retiro parcial, etc.). Localiza las columnas
+    de Créditos y Condición por el encabezado, para no depender del orden fijo.
+    """
+    total = 0
+    for table in soup.find_all("table"):
+        headers = [th.get_text(strip=True).lower() for th in table.select("thead th")]
+        if not headers:
+            continue
+
+        def _col(substr: str) -> int:
+            for i, h in enumerate(headers):
+                if substr in h:
+                    return i
+            return -1
+
+        i_cred = _col("dit")     # "créditos" / "creditos"
+        i_cond = _col("condic")  # "condición" / "condicion"
+        if i_cred == -1 or i_cond == -1:
+            continue  # no es la tabla de cursos
+
+        for tr in table.select("tbody tr"):
+            tds = tr.find_all("td")
+            if len(tds) <= max(i_cred, i_cond):
+                continue
+            condicion = tds[i_cond].get_text(strip=True).lower()
+            if "normal" not in condicion:
+                continue
+            try:
+                total += int(tds[i_cred].get_text(strip=True))
+            except ValueError:
+                pass
+        return total  # tabla de cursos encontrada y procesada
+
+    print("[!] No se encontró la tabla de cursos para sumar créditos")
+    return total
 
 
 def _extract_profile_photo(soup: BeautifulSoup) -> str:

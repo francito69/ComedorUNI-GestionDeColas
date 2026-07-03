@@ -1,16 +1,18 @@
 import uuid
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, WebSocket, WebSocketDisconnect
 
 from .biometric import compare_faces
 from .estudiante_repo import upsert_estudiante
-from .redis_store import create_session, delete_session, get_session
+from .redis_store import create_session, delete_session, get_session, takeover_session
+from .session_manager import session_manager
 from .schemas import (
     BiometricVerifyRequest,
     BiometricVerifyResponse,
     LogoutRequest,
     ParseDataRequest,
     ParseDataResponse,
+    TakeoverRequest,
 )
 from .service import parse_student_data
 
@@ -32,13 +34,14 @@ def parse_data(data: ParseDataRequest = Body(...)):
     print(f"[*] Estudiante guardado en DB: {result['codigo']}")
 
     sid = str(uuid.uuid4())
-    create_session(
+    old_sid = create_session(
         sid=sid,
         codigo=result["codigo"],
         email=result["email"],
         nombre=result["nombre"],
         creditos=result["creditos_llevados"],
         foto_base64=result["foto_base64"],   # foto vigente de ORCE, no se persiste en DB
+        device_id=data.device_id,
     )
 
     return ParseDataResponse(
@@ -47,7 +50,42 @@ def parse_data(data: ParseDataRequest = Body(...)):
         codigo=result["codigo"],
         email=result["email"],
         creditos_llevados=result["creditos_llevados"],
+        session_conflict=bool(old_sid),   # hay sesión activa en otro dispositivo
     )
+
+
+@router.post("/session/takeover")
+async def session_takeover(data: TakeoverRequest = Body(...)):
+    """
+    El dispositivo actual (data.sid) se queda como la sesión activa y expulsa a la
+    anterior en tiempo real (WebSocket). Se usa cuando el usuario elige "continuar aquí".
+    """
+    if not get_session(data.sid):
+        raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
+    old_sid = takeover_session(data.sid)
+    if old_sid:
+        await session_manager.revoke(old_sid)
+    return {"status": "ok"}
+
+
+@router.websocket("/session/ws/{sid}")
+async def session_ws(ws: WebSocket, sid: str):
+    """
+    Conexión permanente de sesión (una por dispositivo). Mientras el usuario esté
+    logueado, el dispositivo mantiene este socket; si otro dispositivo toma la
+    sesión, aquí recibe `session_revoked` y se cierra.
+    """
+    if not get_session(sid):
+        await ws.close(code=4001)
+        return
+    await session_manager.connect(sid, ws)
+    try:
+        while True:
+            await ws.receive_text()   # mantiene viva la conexión; el contenido se ignora
+    except WebSocketDisconnect:
+        session_manager.disconnect(sid)
+    except Exception:
+        session_manager.disconnect(sid)
 
 
 @router.post("/verify-biometric", response_model=BiometricVerifyResponse)

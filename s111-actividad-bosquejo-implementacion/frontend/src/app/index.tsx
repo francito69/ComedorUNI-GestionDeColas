@@ -10,6 +10,7 @@ import {
   Alert,
   Dimensions,
   Image,
+  Modal,
   Platform,
   StatusBar,
   StyleSheet,
@@ -183,6 +184,9 @@ export default function LoginScreen() {
   const [webViewKey, setWebViewKey] = useState(0);
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [sessionConflict, setSessionConflict] = useState(false);
+  const [showTakeoverModal, setShowTakeoverModal] = useState(false);
+  const [resolvingSession, setResolvingSession] = useState(false);
 
   const webViewRef = useRef<WebView>(null);
 
@@ -227,6 +231,7 @@ export default function LoginScreen() {
 
       if (response.type === "SCRAPED_DATA") {
         console.log("[*] Enviando datos al backend para procesar...");
+        const deviceId = await getDeviceId();
         const res = await fetch(`${API_URL}/parse-data`, {
           method: "POST",
           headers: NGROK_HEADERS,
@@ -234,6 +239,7 @@ export default function LoginScreen() {
             home_html: response.home_html,
             cursos_html: response.cursos_html,
             datos_html: response.datos_html,
+            device_id: deviceId,
           }),
         });
 
@@ -250,6 +256,7 @@ export default function LoginScreen() {
             email: result.email,
             creditos_llevados: result.creditos_llevados,
           });
+          setSessionConflict(!!result.session_conflict);
           setSyncStatus("pending_biometric");
         } else {
           console.log("[!] Respuesta inesperada del backend:", result);
@@ -304,6 +311,63 @@ export default function LoginScreen() {
     }
   };
 
+  const getDeviceId = async (): Promise<string> => {
+    let id = await SecureStore.getItemAsync("device_id");
+    if (!id) {
+      id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      await SecureStore.setItemAsync("device_id", id);
+    }
+    return id;
+  };
+
+  // Finaliza el login: guarda la sesión y entra a la app
+  const finalizeLogin = async (data: NonNullable<typeof sessionData>) => {
+    await SecureStore.setItemAsync("sid", data.sid);
+    setUser({ ...data, queue: null });
+    await registerPushToken(data.sid);
+    router.replace("/home");
+  };
+
+  // "Continuar aquí": toma la sesión y expulsa al otro dispositivo
+  const handleTakeover = async () => {
+    if (!sessionData) return;
+    setResolvingSession(true);
+    try {
+      await fetch(`${API_URL}/session/takeover`, {
+        method: "POST",
+        headers: NGROK_HEADERS,
+        body: JSON.stringify({ sid: sessionData.sid }),
+      });
+      setShowTakeoverModal(false);
+      await finalizeLogin(sessionData);
+    } catch {
+      Alert.alert("Error", "No se pudo tomar la sesión. Intenta de nuevo.");
+    } finally {
+      setResolvingSession(false);
+    }
+  };
+
+  // "Mantener la otra": descarta este login, la sesión del otro dispositivo sigue
+  const handleKeepOther = async () => {
+    if (!sessionData) return;
+    setResolvingSession(true);
+    try {
+      await fetch(`${API_URL}/logout`, {
+        method: "POST",
+        headers: NGROK_HEADERS,
+        body: JSON.stringify({ sid: sessionData.sid }),
+      });
+    } catch {}
+    setShowTakeoverModal(false);
+    setResolvingSession(false);
+    setSessionId(null);
+    setSessionData(null);
+    setSessionConflict(false);
+    setSyncStatus("none");
+    setCapturedPhoto(null);
+    Alert.alert("Sesión conservada", "Se mantuvo la sesión activa en el otro dispositivo.");
+  };
+
   const registerPushToken = async (sid: string) => {
     try {
       const { status } = await Notifications.requestPermissionsAsync();
@@ -337,10 +401,12 @@ export default function LoginScreen() {
       console.log("[*] Resultado biométrico:", result);
 
       if (result.verified && sessionData) {
-        await SecureStore.setItemAsync("sid", sessionData.sid);
-        setUser({ ...sessionData, queue: null });
-        await registerPushToken(sessionData.sid);
-        router.replace("/home");
+        if (sessionConflict) {
+          // Identidad verificada; hay sesión activa en otro dispositivo → decidir
+          setShowTakeoverModal(true);
+        } else {
+          await finalizeLogin(sessionData);
+        }
       } else {
         Alert.alert(
           "Verificación fallida",
@@ -457,6 +523,50 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
         )}
+
+        <Modal
+          visible={showTakeoverModal}
+          transparent
+          animationType="fade"
+          onRequestClose={handleKeepOther}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalIconWrap}>
+                <MaterialCommunityIcons name="devices" size={34} color={Colors.light.maroon} />
+              </View>
+              <Text style={styles.modalTitle}>Sesión activa en otro dispositivo</Text>
+              <Text style={styles.modalText}>
+                Ya tienes una sesión abierta con esta cuenta en otro dispositivo.
+                ¿Qué deseas hacer?
+              </Text>
+
+              {resolvingSession ? (
+                <ActivityIndicator
+                  size="large"
+                  color={Colors.light.maroon}
+                  style={{ marginVertical: 24 }}
+                />
+              ) : (
+                <View style={{ width: "100%", marginTop: 20, gap: 12 }}>
+                  <TouchableOpacity style={styles.primaryBtn} onPress={handleTakeover}>
+                    <MaterialCommunityIcons name="cellphone-check" size={20} color="white" />
+                    <Text style={[styles.primaryBtnText, { marginLeft: 10 }]}>
+                      Continuar aquí
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.secondaryBtn} onPress={handleKeepOther}>
+                    <Text style={styles.secondaryBtnText}>Mantener la otra sesión</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <Text style={styles.modalHint}>
+                &quot;Continuar aquí&quot; cerrará la sesión del otro dispositivo al instante.
+              </Text>
+            </View>
+          </View>
+        </Modal>
       </View>
     );
   }
@@ -688,5 +798,54 @@ const styles = StyleSheet.create({
     color: Colors.light.maroon,
     fontWeight: "700",
     fontSize: 15,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 28,
+  },
+  modalCard: {
+    backgroundColor: "white",
+    borderRadius: 24,
+    padding: 28,
+    width: "100%",
+    maxWidth: 380,
+    alignItems: "center",
+    elevation: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+  },
+  modalIconWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: "rgba(128,0,32,0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: "800",
+    color: Colors.light.maroon,
+    textAlign: "center",
+  },
+  modalText: {
+    marginTop: 10,
+    fontSize: 15,
+    lineHeight: 21,
+    color: Colors.light.gray,
+    textAlign: "center",
+  },
+  modalHint: {
+    marginTop: 16,
+    fontSize: 12.5,
+    color: Colors.light.gray,
+    textAlign: "center",
+    opacity: 0.8,
   },
 });

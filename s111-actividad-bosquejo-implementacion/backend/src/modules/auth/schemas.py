@@ -5,6 +5,7 @@ class ParseDataRequest(BaseModel):
     home_html: str = ""
     cursos_html: str = ""
     datos_html: str = ""
+    device_id: str = ""            # identificador estable del dispositivo
 
 
 class ParseDataResponse(BaseModel):
@@ -13,6 +14,11 @@ class ParseDataResponse(BaseModel):
     codigo: str
     email: str
     creditos_llevados: int
+    session_conflict: bool = False  # ya hay una sesión activa en OTRO dispositivo
+
+
+class TakeoverRequest(BaseModel):
+    sid: str
 
 
 class BiometricVerifyRequest(BaseModel):

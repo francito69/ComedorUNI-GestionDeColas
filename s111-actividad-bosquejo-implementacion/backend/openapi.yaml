@@ -36,6 +36,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /session/takeover:
+    post:
+      summary: Session Takeover
+      description: 'El dispositivo actual (data.sid) se queda como la sesión activa
+        y expulsa a la
+
+        anterior en tiempo real (WebSocket). Se usa cuando el usuario elige "continuar
+        aquí".'
+      operationId: session_takeover_session_takeover_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakeoverRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /verify-biometric:
     post:
       summary: Verify Biometric
@@ -744,6 +771,10 @@ components:
           type: string
           title: Datos Html
           default: ''
+        device_id:
+          type: string
+          title: Device Id
+          default: ''
       type: object
       title: ParseDataRequest
     ParseDataResponse:
@@ -763,6 +794,10 @@ components:
         creditos_llevados:
           type: integer
           title: Creditos Llevados
+        session_conflict:
+          type: boolean
+          title: Session Conflict
+          default: false
       type: object
       required:
       - sid
@@ -806,6 +841,15 @@ components:
       - sid
       - push_token
       title: PushTokenRequest
+    TakeoverRequest:
+      properties:
+        sid:
+          type: string
+          title: Sid
+      type: object
+      required:
+      - sid
+      title: TakeoverRequest
     TurnoConfigResponse:
       properties:
         id:
@@ -926,11 +970,6 @@ components:
         type:
           type: string
           title: Error Type
-        input:
-          title: Input
-        ctx:
-          type: object
-          title: Context
       type: object
       required:
       - loc
