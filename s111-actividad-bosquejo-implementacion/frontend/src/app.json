@@ -57,6 +57,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": false
+    },
+    "owner": "y_2605",
+    "extra": {
+      "eas": {
+        "projectId": "0f355b20-7c29-41b6-9cf5-6d82d150c4c4"
+      }
     }
   }
 }
