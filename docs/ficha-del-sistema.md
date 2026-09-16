@@ -22,7 +22,7 @@ Digitaliza la obtención de turnos del comedor universitario mediante colas virt
 - **Construcción/Ejecución:** Docker Compose (infraestructura), pip (backend), npm/Expo CLI (frontend).
 
 ## 6. Repositorio
-https://github.com/francito69/SW708U-grupo4
+https://github.com/francito69/ComedorUNI-GestionDeColas
 *(Repositorio nuevo del proyecto, separado del de la semana 1).*
 
 ## 7. Tres reglas de negocio
