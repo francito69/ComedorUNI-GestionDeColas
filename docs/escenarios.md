@@ -17,7 +17,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El sistema ejecuta la validación de capacidad y la reserva dentro de una transacción atómica con bloqueo de filas (`FOR UPDATE`), asignando el último turno a exactamente una solicitud y rechazando las 99 restantes con un código de estado HTTP `409 Conflict` o `422 Unprocessable Entity`.
 * **Medida:** Exactamente 0 raciones asignadas por encima del límite máximo del servicio y 0 números de turno duplicados generados en la base de datos.
 
-**Observación de crítica cruzada (Equipo revisor: [nombre del equipo que los revisó]):** Pasa. El escenario nombra la herramienta implícita (un script de carga tipo `k6` o `locust` disparando 100 requests concurrentes contra el endpoint) y el instrumento de verificación (conteo directo en PostgreSQL), así que cualquiera puede correrlo sin adivinar nada.
+**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. El escenario nombra la herramienta implícita (un script de carga tipo `k6` o `locust` disparando 100 requests concurrentes contra el endpoint) y el instrumento de verificación (conteo directo en PostgreSQL), así que cualquiera puede correrlo sin adivinar nada.
 
 ---
 
@@ -32,7 +32,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** La capa de persistencia intercepta el intento de inserción redundante mediante la restricción del índice único parcial, aborta la transacción secundaria y la API responde con un error explícito HTTP `409 Conflict`.
 * **Medida:** 0 estudiantes registrados con más de 1 turno en estado activo (`ESPERANDO` o `LLAMADO`) para un mismo bloque diario.
 
-**Observación de crítica cruzada (Equipo revisor: [nombre del equipo que los revisó]):** Pasa. Instrumento identificable sin ambigüedad: una consulta SQL de conteo agrupada por `estudiante_id` y `turno_dia_id` filtrando por estado activo, corrida contra la base de producción o de pruebas.
+**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. Instrumento identificable sin ambigüedad: una consulta SQL de conteo agrupada por `estudiante_id` y `turno_dia_id` filtrando por estado activo, corrida contra la base de producción o de pruebas.
 
 ---
 
@@ -47,7 +47,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El backend no pierde el estado procesado en la base de datos, captura la excepción de red, registra el evento en una tabla de persistencia temporal (o cola local en memoria) y reintenta la publicación con un patrón de reintento exponencial hasta restablecer la comunicación.
 * **Medida:** 0% de eventos de cancelación perdidos y reconexión automática garantizada en menos de 10 segundos tras la disponibilidad de RabbitMQ.
 
-**Observación de crítica cruzada (Equipo revisor: [nombre del equipo que los revisó]):** No pasa en su versión original — la medida decía "0% de eventos perdidos" pero no quedaba claro con qué se comprueba eso en la práctica. **Corrección aplicada:** se agrega como instrumento `toxiproxy` (o simplemente `docker stop` sobre el contenedor de RabbitMQ) para simular la caída, y se cuenta contra una tabla de auditoría de eventos que registra cada cancelación generada vs. cada una efectivamente publicada.
+**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** No pasa en su versión original — la medida decía "0% de eventos perdidos" pero no quedaba claro con qué se comprueba eso en la práctica. **Corrección aplicada:** se agrega como instrumento `toxiproxy` (o simplemente `docker stop` sobre el contenedor de RabbitMQ) para simular la caída, y se cuenta contra una tabla de auditoría de eventos que registra cada cancelación generada vs. cada una efectivamente publicada.
 
 ---
 
@@ -62,7 +62,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El evento de cambio de estado se publica a través del bus de mensajes Redis Pub/Sub, distribuyendo la notificación a la réplica del backend que sostiene la conexión del cliente final.
 * **Medida:** Latencia de entrega de la notificación WebSocket a los clientes móviles menor a 500 ms desde el cambio de estado en la base de datos, con una tasa de éxito del 100%.
 
-**Observación de crítica cruzada (Equipo revisor: [nombre del equipo que los revisó]):** Pasa. Instrumento identificable: una prueba de carga con `k6` (o `Artillery`) abriendo 500 sockets simultáneos, midiendo la latencia con timestamps comparados entre el `UPDATE` en PostgreSQL y la recepción del mensaje en el cliente.
+**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. Instrumento identificable: una prueba de carga con `k6` (o `Artillery`) abriendo 500 sockets simultáneos, midiendo la latencia con timestamps comparados entre el `UPDATE` en PostgreSQL y la recepción del mensaje en el cliente.
 
 ---
 
@@ -77,7 +77,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El backend restringe la política CORS especificando orígenes permitidos explícitos (eliminando `allow_origins=["*"]`), fija las versiones exactas de las librerías en `requirements.txt` y reemplaza la dirección ngrok hardcodeada en el frontend por una variable de entorno `API_URL`.
 * **Medida:** 0 vulnerabilidades de severidad Alta o Crítica detectadas en dependencias y 100% de la configuración de red gestionada por variables de entorno.
 
-**Observación de crítica cruzada (Equipo revisor: [nombre del equipo que los revisó]):** Pasa. El instrumento está nombrado explícitamente (`pip-audit`, `npm audit`) y corre solo, dentro del pipeline de CI, sin depender de que alguien lo acuerde a mano.
+**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. El instrumento está nombrado explícitamente (`pip-audit`, `npm audit`) y corre solo, dentro del pipeline de CI, sin depender de que alguien lo acuerde a mano.
 
 ---
 
