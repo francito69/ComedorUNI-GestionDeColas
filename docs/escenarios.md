@@ -17,7 +17,6 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El sistema ejecuta la validación de capacidad y la reserva dentro de una transacción atómica con bloqueo de filas (`FOR UPDATE`), asignando el último turno a exactamente una solicitud y rechazando las 99 restantes con un código de estado HTTP `409 Conflict` o `422 Unprocessable Entity`.
 * **Medida:** Exactamente 0 raciones asignadas por encima del límite máximo del servicio y 0 números de turno duplicados generados en la base de datos.
 
-**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. El escenario nombra la herramienta implícita (un script de carga tipo `k6` o `locust` disparando 100 requests concurrentes contra el endpoint) y el instrumento de verificación (conteo directo en PostgreSQL), así que cualquiera puede correrlo sin adivinar nada.
 
 ---
 
@@ -32,7 +31,6 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** La capa de persistencia intercepta el intento de inserción redundante mediante la restricción del índice único parcial, aborta la transacción secundaria y la API responde con un error explícito HTTP `409 Conflict`.
 * **Medida:** 0 estudiantes registrados con más de 1 turno en estado activo (`ESPERANDO` o `LLAMADO`) para un mismo bloque diario.
 
-**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. Instrumento identificable sin ambigüedad: una consulta SQL de conteo agrupada por `estudiante_id` y `turno_dia_id` filtrando por estado activo, corrida contra la base de producción o de pruebas.
 
 ---
 
@@ -47,7 +45,6 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El backend no pierde el estado procesado en la base de datos, captura la excepción de red, registra el evento en una tabla de persistencia temporal (o cola local en memoria) y reintenta la publicación con un patrón de reintento exponencial hasta restablecer la comunicación.
 * **Medida:** 0% de eventos de cancelación perdidos y reconexión automática garantizada en menos de 10 segundos tras la disponibilidad de RabbitMQ.
 
-**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** No pasa en su versión original — la medida decía "0% de eventos perdidos" pero no quedaba claro con qué se comprueba eso en la práctica. **Corrección aplicada:** se agrega como instrumento `toxiproxy` (o simplemente `docker stop` sobre el contenedor de RabbitMQ) para simular la caída, y se cuenta contra una tabla de auditoría de eventos que registra cada cancelación generada vs. cada una efectivamente publicada.
 
 ---
 
@@ -62,7 +59,6 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El evento de cambio de estado se publica a través del bus de mensajes Redis Pub/Sub, distribuyendo la notificación a la réplica del backend que sostiene la conexión del cliente final.
 * **Medida:** Latencia de entrega de la notificación WebSocket a los clientes móviles menor a 500 ms desde el cambio de estado en la base de datos, con una tasa de éxito del 100%.
 
-**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. Instrumento identificable: una prueba de carga con `k6` (o `Artillery`) abriendo 500 sockets simultáneos, midiendo la latencia con timestamps comparados entre el `UPDATE` en PostgreSQL y la recepción del mensaje en el cliente.
 
 ---
 
@@ -77,7 +73,6 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Respuesta:** El backend restringe la política CORS especificando orígenes permitidos explícitos (eliminando `allow_origins=["*"]`), fija las versiones exactas de las librerías en `requirements.txt` y reemplaza la dirección ngrok hardcodeada en el frontend por una variable de entorno `API_URL`.
 * **Medida:** 0 vulnerabilidades de severidad Alta o Crítica detectadas en dependencias y 100% de la configuración de red gestionada por variables de entorno.
 
-**Observación de crítica cruzada (Equipo revisor: GRUPO 1):** Pasa. El instrumento está nombrado explícitamente (`pip-audit`, `npm audit`) y corre solo, dentro del pipeline de CI, sin depender de que alguien lo acuerde a mano.
 
 ---
 
@@ -92,3 +87,38 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 | 5 | Endurecimiento de CORS y dependencias (Mantenibilidad) | Medio — es un riesgo de seguridad real, pero no tumba el sistema en producción de un día para otro. | Baja — son cambios de configuración puntuales (variables de entorno, pinning de versiones). | **5** |
 
 **Por qué el primero es el primero:** la asignación atómica de cupos es la regla de negocio que le da sentido al sistema — si el comedor sirve más raciones de las que tiene, ComedorUNI deja de cumplir su propósito, sin importar qué tan rápido notifique o qué tan segura sea la configuración. El segundo lugar (prevención de turnos duplicados) casi empata en impacto porque ataca la misma regla de negocio desde otro ángulo, pero se prioriza justo después del primero porque es mucho más barato de resolver: es una restricción en la base de datos, no una reescritura de la lógica de asignación. Los siguientes dos (fiabilidad y eficiencia) importan porque afectan la experiencia del estudiante mientras espera su turno, y el último es una mejora de seguridad operativa importante pero que no rompe el uso diario del sistema si se pospone una semana más.
+
+# Revisión de escenarios de calidad — ComedorUNI
+
+*Equipo que revisa:* Equipo N.° 1
+
+La revisión aplica una sola pregunta a cada escenario: *¿Con qué instrumento concreto se mide esto, y quién lo va a correr?*
+
+## Observación 1 — Adecuación funcional: asignación atómica de cupos
+
+El escenario define correctamente el resultado esperado, pero no identifica el instrumento de medición ni quién ejecutará la prueba. Debe indicarse, por ejemplo, un *script de carga con k6 o Locust* que envíe las 100 solicitudes simultáneas y luego consulte PostgreSQL para verificar que solo se asignó una ración y que no existen turnos duplicados. La prueba debe ejecutarla el *equipo de QA o el responsable de pruebas de rendimiento*.
+
+
+## Observación 2 — Seguridad: prevención de turnos duplicados
+
+El escenario menciona el índice único parcial, pero no señala la herramienta que comprobará el comportamiento ante solicitudes simultáneas ni quién será responsable de ejecutarla. Debe utilizarse, por ejemplo, una *colección de Postman ejecutada con Newman o un script automatizado con pytest/httpx, usando el mismo JWT y verificando las respuestas HTTP 409 y el estado final en PostgreSQL. La prueba debe ejecutarla el **equipo de QA o el responsable de pruebas de seguridad*.
+
+
+## Observación 3 — Fiabilidad: fallos del broker RabbitMQ
+
+El escenario plantea reintentos y persistencia temporal, pero no concreta el instrumento para provocar la caída de RabbitMQ, medir la reconexión y comprobar que no se pierden eventos. Debe indicarse, por ejemplo, un *prueba de caos con Toxiproxy o Docker Compose, junto con un **script de verificación de eventos en PostgreSQL y RabbitMQ. La prueba debe ejecutarla el **equipo de QA o el responsable de fiabilidad/DevOps*.
+
+
+## Observación 4 — Eficiencia de desempeño: notificaciones WebSocket
+
+El escenario establece 500 conexiones y una latencia menor a 500 ms, pero no especifica con qué herramienta se abrirán las conexiones, se medirá la latencia ni quién realizará la ejecución. Debe utilizarse, por ejemplo, un *script de carga para WebSocket con k6 o Artillery, con tres réplicas del backend y Redis, registrando el tiempo entre el cambio en la base de datos y la recepción del evento. La prueba debe ejecutarla el **equipo de QA o el responsable de rendimiento*.
+
+
+## Observación 5 — Mantenibilidad y seguridad operativa: dependencias y CORS
+
+El escenario nombra pip-audit y npm audit, pero no indica quién ejecutará los escáneres ni con qué instrumento se verificará la configuración CORS y el uso de variables de entorno. Debe especificarse que el *pipeline de CI/CD* ejecutará pip-audit y npm audit, mientras una *prueba automatizada con pytest o una colección de Postman/Newman* comprobará que solo se aceptan orígenes permitidos y que no existe una URL ngrok fija. La ejecución corresponde al *responsable de CI/CD o DevSecOps*.
+
+
+## Veredicto de la revisión
+
+Los cinco escenarios describen medidas verificables, pero no todos identifican de forma completa el instrumento y el responsable de ejecución. Por ese motivo, *ningún escenario pasa todavía sin una aclaración explícita* de ambos elementos. La corrección mínima es agregar el instrumento concreto y el equipo o rol responsable dentro de cada escenario.
