@@ -22,6 +22,7 @@ System_Boundary(comedoruni, "ComedorUNI") {
   Container(bus_eventos, "Bus de eventos", "RabbitMQ 3", "Transporta eventos de encolado, atención, llamado y cancelación de forma asíncrona")
 }
 
+
 Rel(estudiante, app_movil, "Usa", "App móvil")
 Rel(administrador, app_movil, "Usa", "App móvil")
 Rel(app_movil, api_turnos, "Solicita turno, confirma, cancela, consulta estado, envía HTML scrapeado y foto para verificación biométrica", "JSON / HTTPS + WebSocket")
