@@ -1,0 +1,35 @@
+@startuml contenedores
+!if %variable_exists("RELATIVE_INCLUDE")
+!include ./lib/C4_Container.puml
+!else
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+!endif
+
+title ComedorUNI · Diagrama de contenedores (C4 nivel 2)
+caption Equipo 4 · Generado desde docs/c4/contenedores.puml · estado real del stack (docs/ficha-del-sistema.md)
+
+Person(estudiante, "Estudiante", "Solicita turno y hace seguimiento de su cola")
+Person(administrador, "Administrador del comedor", "Configura bloques, raciones y menú; supervisa la cola")
+
+System_Ext(portalAlumnos, "Portal Alumnos UNI", "alumnos.uni.edu.pe — login institucional, datos personales, cursos y foto vigente")
+System_Ext(expoPush, "Expo Push Notification Service", "exp.host — entrega push notifications")
+
+System_Boundary(comedoruni, "ComedorUNI") {
+  Container(app_movil, "Aplicación móvil", "TypeScript, React Native, Expo Router", "Solicita turnos, confirma o cancela, verifica identidad por rostro y muestra el estado de la cola en tiempo real. Incluye un WebView embebido que navega Portal Alumnos UNI y extrae (scrapea) el HTML de login, cursos y datos personales")
+  Container(api_turnos, "Backend (API + Workers)", "Python, FastAPI, Uvicorn", "Expone los casos de uso de sesión, verificación biométrica, colas, turnos, menú y configuración. El worker de expiración y los consumers de notificaciones/seguimiento corren como tareas asíncronas dentro de este mismo proceso, no como servicios aparte")
+  ContainerDb(base_datos, "Base de datos", "PostgreSQL 15", "Estudiantes, turnos, bloques horarios, raciones y menú")
+  ContainerDb(cache_sesiones, "Caché y sesiones", "Redis 7", "Sesión por sid (no JWT) y estado temporal; coordina WebSockets entre réplicas por Pub/Sub")
+  Container(bus_eventos, "Bus de eventos", "RabbitMQ 3", "Transporta eventos de encolado, atención, llamado y cancelación de forma asíncrona")
+}
+
+Rel(estudiante, app_movil, "Usa", "App móvil")
+Rel(administrador, app_movil, "Usa", "App móvil")
+Rel(app_movil, api_turnos, "Solicita turno, confirma, cancela, consulta estado, envía HTML scrapeado y foto para verificación biométrica", "JSON / HTTPS + WebSocket")
+Rel(app_movil, portalAlumnos, "Login del estudiante y lectura de su portal académico", "WebView / HTTPS")
+Rel(api_turnos, base_datos, "Lee y escribe turnos, bloques, raciones y menú", "SQL")
+Rel(api_turnos, cache_sesiones, "Guarda/lee la sesión por sid; publica y se suscribe a cambios de estado", "Redis Pub/Sub")
+Rel(api_turnos, bus_eventos, "Publica y consume eventos de turno", "AMQP")
+Rel(api_turnos, expoPush, "Envía la notificación push cuando procesa un evento de turno", "API REST / HTTPS")
+
+SHOW_LEGEND()
+@enduml

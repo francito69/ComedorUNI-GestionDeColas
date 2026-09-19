@@ -16,6 +16,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Entorno:** Operación normal en hora pico durante la apertura del proceso de reserva de raciones.
 * **Respuesta:** El sistema ejecuta la validación de capacidad y la reserva dentro de una transacción atómica con bloqueo de filas (`FOR UPDATE`), asignando el último turno a exactamente una solicitud y rechazando las 99 restantes con un código de estado HTTP `409 Conflict` o `422 Unprocessable Entity`.
 * **Medida:** Exactamente 0 raciones asignadas por encima del límite máximo del servicio y 0 números de turno duplicados generados en la base de datos.
+* **Instrumento:** Script de carga con `k6` o Locust que envía las 100 solicitudes simultáneas, seguido de una consulta SQL sobre PostgreSQL que verifica que solo se asignó una ración y que no hay turnos duplicados. Lo ejecuta el equipo de QA o el responsable de pruebas de rendimiento.
 
 
 ---
@@ -30,6 +31,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Entorno:** Sesión activa con credenciales válidas.
 * **Respuesta:** La capa de persistencia intercepta el intento de inserción redundante mediante la restricción del índice único parcial, aborta la transacción secundaria y la API responde con un error explícito HTTP `409 Conflict`.
 * **Medida:** 0 estudiantes registrados con más de 1 turno en estado activo (`ESPERANDO` o `LLAMADO`) para un mismo bloque diario.
+* **Instrumento:** Colección de Postman ejecutada con Newman, o script `pytest`/`httpx`, que envía peticiones simultáneas con el mismo JWT y verifica la respuesta HTTP `409` y el estado final en PostgreSQL. Lo ejecuta el equipo de QA o el responsable de pruebas de seguridad.
 
 
 ---
@@ -44,6 +46,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Entorno:** Sistema en ejecución continua con base de datos PostgreSQL operativa y RabbitMQ no disponible.
 * **Respuesta:** El backend no pierde el estado procesado en la base de datos, captura la excepción de red, registra el evento en una tabla de persistencia temporal (o cola local en memoria) y reintenta la publicación con un patrón de reintento exponencial hasta restablecer la comunicación.
 * **Medida:** 0% de eventos de cancelación perdidos y reconexión automática garantizada en menos de 10 segundos tras la disponibilidad de RabbitMQ.
+* **Instrumento:** Prueba de caos con Toxiproxy (o deteniendo el contenedor de RabbitMQ en Docker Compose) mientras un script de verificación revisa la tabla de auditoría de eventos en PostgreSQL contra los mensajes efectivamente entregados en RabbitMQ. La ejecuta el equipo de QA o el responsable de fiabilidad/DevOps.
 
 
 ---
@@ -58,6 +61,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Entorno:** Backend distribuido tras un balanceador de carga durante el despacho activo de turnos.
 * **Respuesta:** El evento de cambio de estado se publica a través del bus de mensajes Redis Pub/Sub, distribuyendo la notificación a la réplica del backend que sostiene la conexión del cliente final.
 * **Medida:** Latencia de entrega de la notificación WebSocket a los clientes móviles menor a 500 ms desde el cambio de estado en la base de datos, con una tasa de éxito del 100%.
+* **Instrumento:** Script de carga para WebSocket con `k6` o Artillery contra tres réplicas del backend y Redis, registrando el tiempo entre el cambio en la base de datos y la recepción del evento en el cliente. Lo ejecuta el equipo de QA o el responsable de rendimiento.
 
 
 ---
@@ -72,6 +76,7 @@ Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo:
 * **Entorno:** Entorno de staging/pre-producción.
 * **Respuesta:** El backend restringe la política CORS especificando orígenes permitidos explícitos (eliminando `allow_origins=["*"]`), fija las versiones exactas de las librerías en `requirements.txt` y reemplaza la dirección ngrok hardcodeada en el frontend por una variable de entorno `API_URL`.
 * **Medida:** 0 vulnerabilidades de severidad Alta o Crítica detectadas en dependencias y 100% de la configuración de red gestionada por variables de entorno.
+* **Instrumento:** `pip-audit` y `npm audit` corriendo en el pipeline de CI/CD, más una prueba automatizada con `pytest` o una colección de Postman/Newman que comprueba que solo se aceptan los orígenes permitidos y que no queda una URL de ngrok fija. La ejecución corresponde al responsable de CI/CD o DevSecOps.
 
 
 ---
@@ -122,3 +127,5 @@ El escenario nombra pip-audit y npm audit, pero no indica quién ejecutará los 
 ## Veredicto de la revisión
 
 Los cinco escenarios describen medidas verificables, pero no todos identifican de forma completa el instrumento y el responsable de ejecución. Por ese motivo, *ningún escenario pasa todavía sin una aclaración explícita* de ambos elementos. La corrección mínima es agregar el instrumento concreto y el equipo o rol responsable dentro de cada escenario.
+
+**Corrección aplicada:** se agregó una línea `Instrumento` a cada uno de los cinco escenarios (arriba), con la herramienta concreta y el rol responsable, tomando lo ya acordado en las Observaciones 1–5 de esta revisión. Los cinco pasan.

@@ -15,3 +15,6 @@ node_modules/
 htmlcov/
 
 *.log
+
+docs/c4/plantuml.jar
+SW708-Informe-de-referencia-Entrega1.pdf
