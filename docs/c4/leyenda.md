@@ -22,9 +22,10 @@ Turnos, Router de Configuración y Menú, Worker de Inactividad, Reasignación, 
 
 ## Qué se dejó afuera a propósito
 
-- El **ngrok hardcodeado en `frontend/src/constants/api.ts`** no aparece como caja: es una
-  URL de configuración manual, no una pieza de la arquitectura. Si sigue ahí en P4, es un
-  ítem de ADR, no de C4.
+- La URL del backend ya no queda hardcodeada en `frontend/src/constants/api.ts`: se resuelve
+  mediante variables de entorno (`EXPO_PUBLIC_API_URL` y `EXPO_PUBLIC_WS_URL`). Esto se
+  documenta en el ADR correspondiente, porque es una decisión de configuración operativa y no
+  una pieza del modelo C4.
 - No se dibujó un componente de **caché de resultados** ni **balanceador de carga**: ninguno
   existe en el código.
 - No se dibujó un componente de **Repositorio** genérico: solo `auth` tiene una capa

@@ -1,6 +1,111 @@
-# Proyecto Grupal - Diseño de Software
+# ComedorUNI
+
+Sistema de gestión y cola del comedor universitario para agilizar la atención de estudiantes, controlar turnos, confirmar asistencia y coordinar la atención en tiempo real.
+
+## ¿Qué hace ComedorUNI?
+
+ComedorUNI permite a la universidad:
+
+- registrar estudiantes y asignar turnos por tipo de servicio
+- generar una cola ordenada por número de turno
+- consultar el estado real de cada estudiante en la fila
+- confirmar presencia y atender turnos desde el backend en tiempo real
+- notificar llamados y cambios de estado mediante eventos y WebSockets
+- llevar control de raciones, inactividad y reasignación de turnos
+
+Es una solución enfocada en la operación del comedor: orden, trazabilidad y atención más ágil para estudiantes y personal administrativo.
+
+## Stack tecnológico
+
+- Backend: Python + FastAPI
+- Base de datos: PostgreSQL
+- Cache y sesiones: Redis
+- Mensajería/colas: RabbitMQ
+- Frontend móvil: React Native + Expo
+- Contenedores: Docker + Docker Compose
+- Infraestructura de eventos: WebSockets + eventos asincrónicos
+
+## Cómo se levanta el proyecto
+
+### 1) Requisitos
+
+- Python 3.11+
+- Node.js 18+
+- Docker Desktop / Docker Engine
+- Git
+
+### 2) Servicios base
+
+Los servicios de infraestructura del proyecto están definidos en:
+
+- [historico/s111-actividad-bosquejo-implementacion/docker-compose.yml](historico/s111-actividad-bosquejo-implementacion/docker-compose.yml)
+
+Este compose levanta:
+
+- PostgreSQL en puerto 5433
+- Redis en puerto 6379
+- RabbitMQ en puerto 5672 y su UI en 15672
+
+Ejecuta:
+
+```bash
+docker compose -f historico/s111-actividad-bosquejo-implementacion/docker-compose.yml up -d
+```
+
+### 3) Backend
+
+```bash
+cd backend
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# Linux/macOS
+source .venv/bin/activate
+
+pip install -r requirements.txt
+python run.py
+```
+
+El backend queda disponible en:
+
+- API: http://localhost:8000
+- Docs Swagger: http://localhost:8000/docs
+
+### 4) Frontend
+
+```bash
+cd frontend/src
+cp .env.example .env
+npm install
+npx expo start
+```
+
+> Convención única: Expo lee variables desde `frontend/src/.env`. El template es `frontend/src/.env.example`. No se debe crear un `.env` en la raíz del repositorio para la app móvil/web.
+
+Desde la app móvil/web se consume la API del backend para iniciar sesión, unirse a la cola, confirmar presencia y consultar estado del turno.
+
+## Estructura del repositorio
+
+- [backend](backend): API, lógica de negocio, migraciones y servicios del sistema
+- [frontend](frontend): aplicación móvil/web del cliente
+- [docs](docs): documentación de arquitectura y soporte
+- [resources](resources): recursos visuales e imágenes
+- [historico](historico): artefactos históricos y versiones previas del proyecto
+- [0](0), [1](1), [2](2), ... [17](17): documentación académica del proyecto grupal por capítulos
+
+## ¿Dónde está la documentación académica?
+
+Este repositorio combina dos cosas:
+
+1. Una solución funcional de software para ComedorUNI.
+2. La documentación del proyecto de diseño de software, organizada por secciones del 0 al 17.
+
+La documentación de arquitectura, requisitos, decisiones de diseño y prototipos está en la estructura de carpetas numeradas del repositorio.
+
+## Índice del proyecto grupal
 
 ## Tabla de Contenido
+
 - [0. Acerca del Grupo](./0/0.md)
   - [0.1. Integrante 1](./0/0.1/0.1.md)
   - [0.2. Integrante 2](./0/0.2/0.2.md)
