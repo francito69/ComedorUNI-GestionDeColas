@@ -31,7 +31,6 @@ from .service import (
     posicion_en_cola,
     raciones_usadas,
     save_push_token,
-    siguiente_numero,
     turno_existente,
 )
 
@@ -111,8 +110,8 @@ async def join_queue(data: JoinQueueRequest = Body(...)):
     if restantes <= 0:
         raise HTTPException(status_code=400, detail="Se agotaron las raciones para este turno")
 
-    numero   = siguiente_numero(turno_dia_id, turno_dia["raciones_max"])
-    crear_turno(estudiante_id, turno_dia_id, numero)
+
+    numero = crear_turno(estudiante_id, turno_dia_id)
     posicion = posicion_en_cola(turno_dia_id, numero)
 
     # M5: registrar encolamiento

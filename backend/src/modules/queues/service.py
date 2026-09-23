@@ -225,20 +225,6 @@ def turno_existente(estudiante_id: int, turno_dia_id: int) -> Optional[dict]:
         conn.close()
 
 
-def siguiente_numero(turno_dia_id: int, raciones_max: int = 0) -> int:
-    """Posición en cola: cuenta solo turnos activos (excluye CANCELADO)."""
-    conn = get_db_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT COUNT(*) + 1 FROM turnos WHERE turno_dia_id = %s AND estado NOT IN ('CANCELADO', 'ATENDIDO')",
-                (turno_dia_id,),
-            )
-            return cur.fetchone()[0]
-    finally:
-        conn.close()
-
-
 import math
 
 def calcular_turno_asignado(numero_turno: int, raciones_max: int) -> int:
@@ -266,22 +252,42 @@ def get_raciones_max_turno_dia(turno_dia_id: int) -> int:
         conn.close()
 
 
-def crear_turno(estudiante_id: int, turno_dia_id: int, numero: int) -> int:
-    conn = get_db_conn()
+def crear_turno(estudiante_id: int, turno_dia_id: int, conn=None) -> int:
+    """Calcula y crea el siguiente turno dentro de una transacción mutex sobre turno_dia."""
+    _conn = conn or get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with _conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM turno_dia WHERE id = %s FOR UPDATE",
+                (turno_dia_id,),
+            )
+            if cur.fetchone() is None:
+                raise ValueError(f"turno_dia_id {turno_dia_id} no existe")
+
+            cur.execute(
+                """
+                SELECT COUNT(*) + 1
+                FROM turnos
+                WHERE turno_dia_id = %s
+                  AND estado NOT IN ('CANCELADO', 'ATENDIDO')
+                """,
+                (turno_dia_id,),
+            )
+            numero_generado = cur.fetchone()[0]
+
             cur.execute(
                 """
                 INSERT INTO turnos (estudiante_id, turno_dia_id, numero_turno)
-                VALUES (%s, %s, %s) RETURNING id
+                VALUES (%s, %s, %s) RETURNING numero_turno
                 """,
-                (estudiante_id, turno_dia_id, numero),
+                (estudiante_id, turno_dia_id, numero_generado),
             )
-            turno_id = cur.fetchone()[0]
-        conn.commit()
-        return turno_id
+            numero = cur.fetchone()[0]
+        _conn.commit()
+        return numero
     finally:
-        conn.close()
+        if conn is None:
+            _conn.close()
 
 
 def posicion_en_cola(turno_dia_id: int, numero_turno: int) -> int:

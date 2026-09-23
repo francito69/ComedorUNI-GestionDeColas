@@ -33,9 +33,9 @@ https://github.com/francito69/ComedorUNI-GestionDeColas
 ## 8. Cómo se levanta hoy
 El proceso es manual y presenta fricciones:
 1. **Infraestructura:** Ejecutar `docker compose up -d postgres redis rabbitmq` (nota: el backend/frontend NO están en el Compose).
-2. **Backend:** Crear entorno virtual (`python -m venv .venv`), instalar dependencias (`pip install -r requirements.txt`) y ejecutar `python run.py`. Requiere configurar variables de entorno manualmente (el `.env.example` está vacío).
-3. **Frontend:** Entrar a `frontend/src`, ejecutar `npm install` e iniciar con `npx expo start`.
-   *Nota crítica:* El frontend tiene una URL de ngrok hardcodeada en `api.ts` que debe cambiarse manualmente para conectar con el backend local.
+2. **Backend:** Crear entorno virtual (`python -m venv .venv`), instalar dependencias (`pip install -r requirements.txt`) y ejecutar `python run.py`. Requiere configurar variables de entorno del backend manualmente.
+3. **Frontend:** Entrar a `frontend/src`, ejecutar `npm install`, crear el archivo `.env` a partir de `.env.example` y luego iniciar con `npx expo start`.
+   *Convención válida:* Expo usa `frontend/src/.env` y su plantilla es `frontend/src/.env.example`; no se usa un `.env` en la raíz del repositorio para esta app.
 
 ## 9. Qué le falta o qué le duele
 - **Concurrencia Crítica:** La asignación de turnos usa "contar e insertar" sin transacciones bloqueantes. Bajo carga, dos estudiantes pueden recibir el mismo número o superar la capacidad (raciones).

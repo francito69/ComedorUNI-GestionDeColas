@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS turnos (
 
 CREATE INDEX IF NOT EXISTS idx_turnos_dia ON turnos (turno_dia_id, estado);
 
+-- Un número de turno no puede repetirse dentro del mismo día, aunque la lógica falle
+/*
+Primero creamos el índice único para que la base de datos rechace un
+duplicado, ahora toca analzar la lógica de negocio para que no se genere un duplicado
+*/
+CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_numero_turno_unico
+ON turnos (turno_dia_id, numero_turno);
+
 -- Solo un turno activo por estudiante por día, pero permite múltiples cancelaciones
 CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_activo
 ON turnos (estudiante_id, turno_dia_id)
