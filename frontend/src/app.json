@@ -58,10 +58,11 @@
       "typedRoutes": true,
       "reactCompiler": false
     },
-    "owner": "y_2605",
+    "owner": "yf2605",
     "extra": {
+      "router": {},
       "eas": {
-        "projectId": "0f355b20-7c29-41b6-9cf5-6d82d150c4c4"
+        "projectId": "45802291-6573-4c1d-a58c-e397191a56b8"
       }
     }
   }
