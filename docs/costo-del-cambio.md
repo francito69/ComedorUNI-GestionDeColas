@@ -1,7 +1,7 @@
 # Cuadro del costo del cambio
 
 **Equipo:** Grupo 4 - ComedorUNI  
-**Integrantes:** Yazid Elio Fernández Dueñas, Farid Paolo Zamudio Sanchez  
+**Integrantes:** Yazid Elio Fernandez Dueñas, Franz Inga Champi, Carlos Benjamin Fernandez Iquise, Jhostin Leonardo Rodriguez Neyra
 **Fecha:** 10 de octubre de 2026  
 
 ## Versión A vs Versión B
