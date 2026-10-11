@@ -165,3 +165,52 @@ sintaxis, no un rediseño.
   `workspace.dsl` queda como fuente adicional documentada en `docs/c4/README.md`, no como
   origen de las imágenes — evita mantener dos generadores de PNG en paralelo.
 
+# Bitácora de uso de IA — Semana 05
+
+Registro del uso de Inteligencia Artificial en las actividades de la Semana 05: el análisis del costo del cambio, la redacción de los Registros de Decisiones Arquitectónicas (ADR-002 y ADR-003) y la especificación de la rodaja vertical con su matriz de trazabilidad.
+
+**Herramienta usada:** Antigravity (Gemini).  
+**Fecha:** 10 de octubre de 2026.  
+
+---
+
+## 1. Ejercicio del Costo del Cambio (`docs/costo-del-cambio.md`)
+
+* **Trabajo realizado por el equipo (100% humano, sin IA):**
+  * La ejecución práctica de las modificaciones sobre el código de la biblioteca (Versión A en un solo paquete vs. Versión B por capas).
+  * El cronometraje real del tiempo hasta tener las pruebas unitarias en verde (Versión A: 41:50 min vs. Versión B: 22:36 min).
+  * El conteo de archivos modificados, líneas agregadas/borradas, pruebas rotas y el análisis de fricción cognitiva en cada versión.
+* **Qué se le pidió a la IA:**
+  * Con los datos cuantitativos y cualitativos ya medidos y obtenidos por el equipo, se le pidió formalizar la estructura del documento en Markdown, asegurando una presentación limpia de la tabla comparativa y la organización de las evidencias.
+* **Qué se aceptó:**
+  * La maquetación tabular y el formato del documento. No se utilizó IA para generar código ni para falsear métricas de la prueba.
+
+---
+
+## 2. Decisiones de Arquitectura ([ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md) y [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md))
+
+* **Planteamiento del equipo:**
+  * Para **ADR-002**, el equipo definió adoptar un *monolito modular por capas*, respaldado empíricamente por los resultados del costo del cambio y el tamaño del equipo.
+  * Para **ADR-003**, el equipo definió resolver la concurrencia masiva del Escenario 1 mediante bloqueo pesimista en PostgreSQL (`SELECT ... FOR UPDATE`), aprovechando las transacciones ACID locales.
+* **Qué se le pidió a la IA:**
+  * Presentar y detallar alternativas arquitectónicas viables que pudieran competir con las decisiones del equipo (por ejemplo: microservicios, arquitectura orientada a eventos pura, control de concurrencia optimista, colas serializadas en RabbitMQ o procedimientos almacenados).
+* **Qué hizo el equipo:**
+  * Evaluó los pros y contras de cada alternativa propuesta, redactó las razones de descarte de cada una basándose en la realidad operativa del comedor y formuló las consecuencias positivas y negativas de la decisión adoptada.
+
+---
+
+## 3. Rodaja Vertical y Trazabilidad ([`docs/rodaja-vertical-trazabilidad.md`](rodaja-vertical-trazabilidad.md))
+
+* **Trabajo y diseño del equipo:**
+  * Identificación del caso de uso nuclear de la arquitectura: la asignación atómica de turno en la cola virtual (`POST /queue/join`).
+  * Diseño, modelado y dibujo conceptual de los diagramas en Draw.io:
+    * `docs/assets/img/diagrama-arquitectonico.drawio.png`: Vista transversal por capas.
+    * `docs/assets/img/end-to-end-arqui.drawio.png`: Vista de secuencia temporal síncrona/asíncrona.
+* **Qué se le pidió a la IA:**
+  * Estructurar el documento consolidado de trazabilidad arquitectónica.
+  * Rastrear y extraer con precisión los fragmentos de código del repositorio correspondientes a cada una de las capas de la rodaja (Frontend en Expo, Router en FastAPI, Sesión en Redis, Lógica en Service, DDL en PostgreSQL, Broker en RabbitMQ y Consumer M5).
+  * Acoplar y ordenar dichos fragmentos según la secuencia del flujo de negocio definida por el equipo.
+* **Qué se aceptó:**
+  * El documento consolidado que une la matriz de trazabilidad con la evidencia del código fuente real, vinculando la teoría arquitectónica con los archivos del proyecto.
+
+
