@@ -21,3 +21,4 @@ SW708-Informe-de-referencia-Entrega1.pdf
 
 .DS_Store
 .env.example
+.env.prod
