@@ -1,0 +1,10 @@
+[importlinter]
+root_package = backend
+
+[importlinter:contract:1]
+name = regla_dominio
+type = forbidden
+source_modules =
+    backend.src.modules.queues.domain
+forbidden_modules =
+    backend.src.modules.queues.infraestructura
