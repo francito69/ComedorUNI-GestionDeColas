@@ -1,5 +1,4 @@
 from abc import ABC, abstractmethod
-from ..infraestructura.adaptador_memoria import RepositorioTurnosMemoria
 
 
 class RepositorioTurnos(ABC):
