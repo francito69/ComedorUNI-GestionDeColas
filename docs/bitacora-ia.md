@@ -213,4 +213,9 @@ Registro del uso de Inteligencia Artificial en las actividades de la Semana 05: 
 * **Qué se aceptó:**
   * El documento consolidado que une la matriz de trazabilidad con la evidencia del código fuente real, vinculando la teoría arquitectónica con los archivos del proyecto.
 
+# Bitácora de uso de IA — Semana 06
+
+Semana 6: no se usó asistente. Refactorización y regla hechas a mano.
+
+
 
