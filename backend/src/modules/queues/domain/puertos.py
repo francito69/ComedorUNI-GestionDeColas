@@ -3,6 +3,9 @@ from abc import ABC, abstractmethod
 
 class RepositorioTurnos(ABC):
     @abstractmethod
-    def asignar_siguiente(self, estudiante_id: int, turno_dia_id: int) -> int:
-        """Asigna el siguiente número disponible para el turno del día."""
-        raise NotImplementedError
+    def obtener_ultimo_numero(self, turno_dia_id: int) -> int:
+        pass
+
+    @abstractmethod
+    def guardar(self, estudiante_id: int, turno_dia_id: int, numero_turno: int) -> int:
+        pass

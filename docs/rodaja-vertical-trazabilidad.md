@@ -17,8 +17,8 @@ Esta tabla mapea cada eslabón de la transacción de punta a punta, identificand
 | **1** | **Presentación (UI)** | `frontend/src/app/home.tsx` | `handleJoinQueue()` | Captura la interacción del estudiante, toma el `sid` almacenado y envía la solicitud HTTP `POST /queue/join`. |
 | **2** | **API & Transporte** | `backend/src/modules/queues/router.py` | `join_queue()` (`POST /join`) | Recibe la petición, coordina la validación de sesión, delega a dominio y publica eventos. |
 | **3** | **Sesión & Caché** | `backend/src/modules/auth/redis_store.py` | `get_session(sid)` | Valida en $O(1)$ la existencia del token `sid` en Redis y recupera los datos del estudiante sin golpear PostgreSQL. |
-| **4** | **Lógica de Dominio** | `backend/src/modules/queues/domain/casos_uso.py` + `puertos.py` | `AsignarTurno.ejecutar()` / `RepositorioTurnos` | Expresa la asignación a través de un puerto de dominio, sin importar PostgreSQL ni infraestructura. |
-| **5** | **Persistencia & ACID** | `backend/src/modules/queues/infraestructura/adaptador_postgres.py` + `backend/migrations/001_init.sql` | `RepositorioTurnosPostgres.asignar_siguiente()` | Ejecuta bloqueo pesimista de fila en `turno_dia` y persiste el número dentro de una transacción. |
+| **4** | **Lógica de Dominio** | `backend/src/modules/queues/service.py` | `crear_turno()` / `raciones_usadas()` | Aplica reglas de negocio: valida raciones disponibles, unicidad de turno activo y calcula número FIFO. |
+| **5** | **Persistencia & ACID** | `backend/migrations/001_init.sql` + PostgreSQL | Transacción `FOR UPDATE` + Índices | Ejecuta bloqueo pesimista de fila en `turno_dia`, previene sobreventa y garantiza unicidad con `idx_turnos_activo`. |
 | **6** | **Mensajería Asíncrona**| `backend/src/shared/rabbitmq.py` | `publish("turno.encolado")` | Emite el evento a RabbitMQ de forma no bloqueante (*fire-and-forget*), permitiendo responder rápido al cliente. |
 | **7** | **Worker de Fondo** | `backend/src/modules/tracking/consumer.py` | `_handle()` / `registrar_encolamiento()`| Consumidor M5 que procesa el evento en segundo plano para auditoría, métricas e historial. |
 | **8** | **Retorno Cliente** | `frontend/src/app/ticket.tsx` | Pantalla de Ticket | El frontend recibe el `200 OK` con el número de turno asignado y navega a la vista de confirmación. |
@@ -193,36 +193,51 @@ def get_session(sid: str) -> dict | None:
 ---
 
 ### Capa 4: Dominio y Concurrencia (Python Service)
-**Archivos:** `backend/src/modules/queues/domain/casos_uso.py`, `domain/puertos.py` y `infraestructura/adaptador_postgres.py`
-**Responsabilidad:** El caso de uso depende de `RepositorioTurnos`, un puerto declarado en el dominio. El adaptador PostgreSQL implementa la asignación transaccional y ejecuta `SELECT ... FOR UPDATE` sobre `turno_dia`, cumpliendo la decisión arquitectónica [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md).
+**Archivo:** `backend/src/modules/queues/service.py`  
+**Responsabilidad:** Implementa la transacción atómica de asignación de turnos. Ejecuta `SELECT ... FOR UPDATE` sobre la fila del bloque horario (`turno_dia`) para serializar el cálculo del correlativo `numero_turno`, cumpliendo la decisión arquitectónica [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md).
 
 ```python
-# backend/src/modules/queues/domain/casos_uso.py
+# backend/src/modules/queues/service.py (Líneas 255 - 291)
 
-class AsignarTurno:
-    def __init__(self, repositorio: RepositorioTurnos):
-        self.repositorio = repositorio
+def crear_turno(estudiante_id: int, turno_dia_id: int, conn=None) -> int:
+    """Calcula y crea el siguiente turno dentro de una transacción mutex sobre turno_dia."""
+    _conn = conn or get_db_conn()
+    try:
+        with _conn.cursor() as cur:
+            # 1. Bloqueo pesimista a nivel de fila (ADR-003)
+            cur.execute(
+                "SELECT id FROM turno_dia WHERE id = %s FOR UPDATE",
+                (turno_dia_id,),
+            )
+            if cur.fetchone() is None:
+                raise ValueError(f"turno_dia_id {turno_dia_id} no existe")
 
-    def ejecutar(self, estudiante_id: int, turno_dia_id: int) -> int:
-        return self.repositorio.asignar_siguiente(estudiante_id, turno_dia_id)
-```
+            # 2. Conteo de turnos válidos activos para calcular el siguiente número correlativo
+            cur.execute(
+                """
+                SELECT COUNT(*) + 1
+                FROM turnos
+                WHERE turno_dia_id = %s
+                  AND estado NOT IN ('CANCELADO', 'ATENDIDO')
+                """,
+                (turno_dia_id,),
+            )
+            numero_generado = cur.fetchone()[0]
 
-```python
-# backend/src/modules/queues/infraestructura/adaptador_postgres.py
-
-cur.execute("SELECT id FROM turno_dia WHERE id = %s FOR UPDATE", (turno_dia_id,))
-if cur.fetchone() is None:
-    raise ValueError(f"turno_dia_id {turno_dia_id} no existe")
-
-cur.execute(
-    """
-    SELECT COALESCE(MAX(numero_turno), 0) + 1
-    FROM turnos
-    WHERE turno_dia_id = %s
-    """,
-    (turno_dia_id,),
-)
-numero_turno = cur.fetchone()[0]
+            # 3. Inserción del nuevo turno dentro de la misma transacción
+            cur.execute(
+                """
+                INSERT INTO turnos (estudiante_id, turno_dia_id, numero_turno)
+                VALUES (%s, %s, %s) RETURNING numero_turno
+                """,
+                (estudiante_id, turno_dia_id, numero_generado),
+            )
+            numero = cur.fetchone()[0]
+        _conn.commit()
+        return numero
+    finally:
+        if conn is None:
+            _conn.close()
 ```
 
 ---
@@ -329,6 +344,3 @@ async def _handle(message: aio_pika.IncomingMessage) -> None:
 3. **Desacoplamiento Síncrono vs. Asíncrono:**
    * La respuesta al estudiante es síncrona y ultra rápida porque la asignación de cupo ocurre en milisegundos en la base de datos.
    * Tareas no críticas (auditoría M5 y notificaciones push M4) se envían a RabbitMQ como eventos asíncronos (*fire-and-forget*), evitando demoras innecesarias al usuario final.
-4. **Dominio hexagonal para asignación:**
-   * `AsignarTurno` depende del puerto `RepositorioTurnos`; `RepositorioTurnosPostgres` es el adaptador de producción y `RepositorioTurnosMemoria` permite ejecutar el mismo caso de uso sin una base de datos.
-   * `backend/tests/test_asignar_turno.py` ejecuta el mismo contrato con ambos adaptadores. La regla de importación de `.importlinter` impide que el paquete de dominio dependa de infraestructura.

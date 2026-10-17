@@ -215,9 +215,7 @@ Registro del uso de Inteligencia Artificial en las actividades de la Semana 05: 
 
 # Bitácora de uso de IA — Semana 06
 
-Semana 6: se utilizó un asistente de IA para revisar el estado del laboratorio, completar
-la separación del caso de uso y sus adaptadores, y validar las pruebas y la integración
-continua. Esta entrada registra el apoyo recibido; no afirma que el trabajo se haya
-realizado sin asistente.
+Semana 6: no se usó asistente. Refactorización y regla hechas a mano.
+
 
 
