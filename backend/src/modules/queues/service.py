@@ -3,12 +3,9 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 from ...shared.db import get_db_conn
-from .domain.casos_uso import AsignarTurno
-from .infraestructura.adaptador_postgres import RepositorioTurnosPostgres
 
 PING_TIMEOUT_SECONDS = 180  # 3 minutos
 LIMA_TZ = ZoneInfo("America/Lima")
-_asignar_turno_postgres = AsignarTurno(RepositorioTurnosPostgres())
 
 
 def fecha_lima() -> date:
@@ -278,12 +275,40 @@ def get_raciones_max_turno_dia(turno_dia_id: int) -> int:
 
 
 def crear_turno(estudiante_id: int, turno_dia_id: int, conn=None) -> int:
-    """Asigna el siguiente turno a través del caso de uso y el adaptador PostgreSQL."""
-    if conn is None:
-        return _asignar_turno_postgres.ejecutar(estudiante_id, turno_dia_id)
+    """Calcula y crea el siguiente turno dentro de una transacción mutex sobre turno_dia."""
+    _conn = conn or get_db_conn()
+    try:
+        with _conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM turno_dia WHERE id = %s FOR UPDATE",
+                (turno_dia_id,),
+            )
+            if cur.fetchone() is None:
+                raise ValueError(f"turno_dia_id {turno_dia_id} no existe")
 
-    repositorio = RepositorioTurnosPostgres(lambda: conn, close_connection=False)
-    return AsignarTurno(repositorio).ejecutar(estudiante_id, turno_dia_id)
+            cur.execute(
+                """
+                SELECT COALESCE(MAX(numero_turno), 0) + 1
+                FROM turnos
+                WHERE turno_dia_id = %s
+                """,
+                (turno_dia_id,),
+            )
+            numero_generado = cur.fetchone()[0]
+
+            cur.execute(
+                """
+                INSERT INTO turnos (estudiante_id, turno_dia_id, numero_turno)
+                VALUES (%s, %s, %s) RETURNING numero_turno
+                """,
+                (estudiante_id, turno_dia_id, numero_generado),
+            )
+            numero = cur.fetchone()[0]
+        _conn.commit()
+        return numero
+    finally:
+        if conn is None:
+            _conn.close()
 
 
 def posicion_en_cola(turno_dia_id: int, numero_turno: int) -> int:
