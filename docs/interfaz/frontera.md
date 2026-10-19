@@ -1,61 +1,68 @@
-# Interfaz — flujos, boceto y frontera (Semana 07)
+# Frontera interfaz / dominio (Semana 07, paso 6)
 
-## Nota honesta sobre los pasos 1, 4 y 5
+La interfaz valida formato, campos obligatorios y rangos obvios: es comodidad,
+no seguridad. El dominio valida la regla de negocio completa, siempre, aunque
+no exista pantalla.
 
-Los pasos 1 (discusión en equipo sin computadora), 4 (bocetos **a mano, en
-papel**, sin herramientas de diseño) y 5 (recorrido cognitivo con **otro
-equipo real**) son actividades presenciales/humanas por diseño del laboratorio.
-No los resolví yo por el equipo: no hay forma honesta de simular una discusión
-que no pasó, dibujar "a mano" desde una IA, o inventar el acta de un recorrido
-que otro equipo nunca hizo. Esta parte del archivo deja listo el material para
-que el equipo haga esos tres pasos en la próxima sesión presencial (o los haga
-ahora, con esto como punto de partida), y documenta en serio lo que sí se puede
-resolver sin estar en el aula: el paso 6 (frontera interfaz/dominio) sobre los
-flujos reales de ComedorUNI.
+**Prueba aplicada a cada tabla:** si se llama al caso de uso sin pantalla (desde
+una prueba o con `curl` directo a la API), ¿el sistema sigue siendo correcto?
+Si no, hay regla de negocio viviendo en la app y esa fila pasa al dominio.
 
-## Los tres flujos (listos para bocetar en papel)
+Cada fila se verificó contra el código: `frontend/src/app/*.tsx` para la
+interfaz, y `backend/src/modules/*/router.py`, `service.py` y
+`backend/migrations/001_init.sql` para el dominio.
 
-### Flujo 1 — Unirse a la cola
-1. El estudiante inicia sesión: la app abre un WebView hacia el Portal Alumnos
-   UNI, scrapea el HTML y lo manda al backend (`POST /parse-data`).
-2. Toca "Unirse a la cola" en `home.tsx`, que llama `POST /queue/join` con su
-   `sid`.
-3. El backend valida la sesión, verifica cupos y asigna el turno, devolviendo
-   el número y la posición en la cola.
+## Flujo 1 — Unirse a la cola (`POST /queue/join`)
 
-### Flujo 2 — Verificación biométrica
-1. El estudiante llega al comedor y abre la pantalla de verificación.
-2. La app captura una foto y la envía a `POST /verify-biometric` junto con su
-   `sid`.
-3. El backend compara la foto contra la foto vigente del Portal Alumnos
-   (DeepFace/Facenet) y confirma o rechaza la identidad.
-
-### Flujo 3 — Ser llamado y confirmar presencia
-1. El estudiante mantiene abierto el WebSocket `/queue/ws/{sid}` mientras
-   espera.
-2. Cuando le toca, el worker de inactividad marca su turno `LLAMADO` y le
-   envía un mensaje por WebSocket (más push si la app está cerrada).
-3. El estudiante confirma presencia dentro de 3 minutos, o el turno se
-   cancela automáticamente y se reasigna.
-
-Para el boceto en papel: una pantalla por paso, con el estado visible en cada
-una (qué ve el estudiante, qué puede tocar, qué pasa si no responde a tiempo).
-
-## Frontera: qué valida la interfaz, qué valida el dominio
-
-Prueba aplicada a cada fila: si se llama al caso de uso saltando la pantalla
-(por ejemplo desde una prueba automatizada), ¿el sistema sigue siendo
-correcto? Si la respuesta es no, la regla estaba mal puesta en la interfaz.
-
-| Lo valida la interfaz (forma) | Lo valida el dominio (significado) |
+| Valida la interfaz | Valida el dominio |
 |---|---|
-| Que el `sid` no esté vacío y la foto tenga formato válido (base64). | Que el `sid` corresponda a una sesión activa en Redis y la foto coincida biométricamente con la registrada en el Portal Alumnos. |
-| Que el tipo de turno solicitado (`ALMUERZO`/`CENA`) sea uno de los valores permitidos. | Que ese turno esté realmente activo en el horario actual y tenga raciones disponibles. |
-| Que los campos del formulario de configuración (horarios, raciones, menú) no estén vacíos. | Que el estudiante no tenga ya un turno activo en ese bloque (índice único parcial en PostgreSQL) y que las raciones usadas no superen el máximo configurado. |
-| Que el botón "Unirse a la cola" solo aparezca si hay un `activeService` cargado (evita el POST si la pantalla ya sabe que no hay turno abierto). | Que, aunque la interfaz falle en ocultarlo o alguien llame al endpoint directo, `GET /queue/active-service` y `POST /queue/join` vuelvan a chequear el horario real contra `turno_dia` — la interfaz es comodidad, no es la única barrera. |
+| Que haya un usuario con sesión antes de mandar la solicitud (`home.tsx`). | Que el `sid` corresponda a una sesión viva en Redis (`_require_session`). |
+| Que haya un turno activo cargado; si no, muestra "No hay un turno activo en este horario" sin llamar a la API. | Que el turno pedido esté abierto en el horario actual (`get_turno_dia_activo_por_tipo`) y que el administrador lo haya habilitado hoy. |
+| Desactiva el botón mientras se envía, para evitar el doble toque. | Que el estudiante no tenga ya un turno en ese servicio (`turno_existente`, respaldado por el índice único `idx_turnos_activo`). |
+| — | Que queden raciones (`raciones_max - raciones_usadas > 0`). |
+| — | Que el número de turno sea único y correlativo bajo concurrencia (`SELECT ... FOR UPDATE` + índice `idx_turnos_numero_turno_unico`, ADR-003). |
 
-La última fila es la que más importa de esta semana: confirma algo que ya
-quedó resuelto en una sesión anterior del proyecto (ver bitácora) — el backend
-rechaza `POST /queue/join` fuera de horario aunque alguien se salte la app y
-llame a la API directo, exactamente porque esa regla vive en el dominio
-(`get_turnos_dia_activos`), no en el botón.
+**Resultado de la prueba:** pasa. Un `curl` a `POST /queue/join` fuera de
+horario, sin raciones o con un turno ya tomado devuelve 400/409 aunque la app
+no exista. La comprobación de "turno activo" en `home.tsx` es comodidad.
+
+**Hallazgo:** las reglas están en el backend, pero en `router.py` (capa HTTP),
+no en el caso de uso `AsignarTurno`. Si se llama a `AsignarTurno.ejecutar()`
+desde una prueba, asigna un número sin revisar horario, duplicados ni raciones.
+Para que la frontera quede donde la guía la pide, esas reglas tienen que
+pasar al caso de uso (ver la lectura de `docs/acoplamiento/2026-10-17.md`).
+
+## Flujo 2 — Verificación biométrica (`POST /verify-biometric`)
+
+| Valida la interfaz | Valida el dominio |
+|---|---|
+| Que haya una foto capturada y una sesión antes de enviar (`index.tsx`). | Que la sesión exista y no haya expirado (401 si no). |
+| Que la cámara devuelva la imagen en base64. | Que exista una foto de referencia del Portal UNI en la sesión (404 si no). |
+| — | Que el rostro coincida con la foto de referencia (DeepFace/Facenet, umbral de distancia). La app solo muestra el resultado. |
+
+**Resultado de la prueba:** pasa. La decisión de si la persona es quien dice
+ser la toma solo el backend; la app no puede marcarse a sí misma como
+verificada.
+
+## Flujo 3 — Ser llamado y confirmar presencia (`POST /queue/confirm`, `POST /queue/leave`)
+
+| Valida la interfaz | Valida el dominio |
+|---|---|
+| Desactiva "Confirmar presencia" mientras se envía. | Que el estudiante tenga un turno activo (404 si no). |
+| Pide confirmación antes de salir de la cola ("Sí, salir" / "Cancelar"). | Que el turno no esté ya `ATENDIDO` o `CANCELADO` (400 si lo está). |
+| — | Que el estado guardado sea uno de los cuatro válidos (`CHECK (estado IN ('ESPERANDO','LLAMADO','ATENDIDO','CANCELADO'))`). |
+| — | Que un turno `LLAMADO` sin respuesta en 3 minutos se cancele (`cancelar_inactivos`), se avise al estudiante (mensaje WebSocket `cancelado` y evento `turno.cancelado` para el push) y se llame al siguiente. Lo corre el worker de inactividad cada 60 s, aunque la app esté cerrada. Los turnos `ESPERANDO` no se cancelan solos. |
+
+**Resultado de la prueba:** pasa. El vencimiento de los 3 minutos no depende
+de un temporizador en la app sino del worker del backend, así que un
+estudiante con la app cerrada igual pierde el turno, como pide la regla.
+
+## Qué nos llevamos del recorrido cognitivo
+
+Las fallas del acta (`acta-recorrido-cognitivo.md`) son todas de la columna
+izquierda: mensajes y estados que la interfaz no muestra (sin cupos, rechazo
+de la foto, turno vencido). Ninguna obliga a mover una regla de negocio a la
+app; lo que falta es que la app muestre lo que el dominio ya decide. Un
+ejemplo concreto: el backend ya envía el aviso de turno cancelado por
+WebSocket y push, pero el boceto no tiene la pantalla que lo muestra, y por
+eso el visitante creyó que el estudiante se enteraría recién en la ventanilla.

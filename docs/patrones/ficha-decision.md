@@ -1,128 +1,110 @@
-# Fichas de decisión — patrones de diseño (Semana 07)
+# Fichas de decisión — Semana 07
 
-Los fragmentos del profesor (sw708.elionavarrete.com/proyecto) quedan detrás de un
-login de un solo uso que no pudimos completar a tiempo para esta sesión. En su lugar
-usamos **tres fragmentos reales de nuestro propio sistema** — el ejercicio pide
-exactamente lo mismo que pide el paso 3 (acoplamiento): mirar el sistema del equipo,
-no un caso de laboratorio. Si el profesor quiere los tres fragmentos originales
-también resueltos, los agregamos como ficha D–E–F en cuanto tengamos el acceso.
+Una ficha por fragmento, los tres. Las notas de origen están en
+[`notas-discusion.md`](notas-discusion.md); los patrones que propuso la IA y
+el motivo de cada rechazo, en [`../bitacora-ia.md`](../bitacora-ia.md) (sección Semana 07).
 
-Regla seguida: primero el problema, después el patrón. Un fragmento sin patrón
-aplicado lleva ficha igual, con el motivo escrito.
+Cada decisión se justifica con el criterio de la teoría ("Cuándo el patrón
+sobra") y con el principio SOLID que el patrón protege, leído como principio
+de acoplamiento: que un cambio no se propague.
 
 ---
 
-## Ficha de decisión, Fragmento A
-
-**Archivo:** `backend/src/modules/queues/service.py`
+# Ficha de decisión, Fragmento A
 
 ## Problema que se repite
-El mismo bloque se repite **13 veces** en un solo archivo (contado con
-`grep -c "conn = get_db_conn()"`):
-
-```python
-conn = get_db_conn()
-try:
-    with conn.cursor() as cur:
-        cur.execute(...)
-    conn.commit()  # si escribe
-finally:
-    conn.close()
-```
-
-Cada función nueva que toca la base de datos copia este boilerplate otra vez.
+Cada tipo nuevo de comprobante obliga a editar el mismo `if` encadenado, y
+cada edición toca el método por el que pasan todos los tipos que ya
+funcionaban.
 
 ## Patrón evaluado
-Context manager — pero no uno nuevo: `shared/db.py` ya define `db_conn()`
-(`@contextmanager`) exactamente para esto, y casi nadie lo usa en `queues/service.py`.
+Strategy: una interfaz `Comprobante` con una implementación por tipo,
+elegida por el tipo del comprobante.
+Alternativa mirada: tabla de funciones indexada por tipo (`dict` tipo → función).
 
 ## Decisión
-**SE APLICA**, y ya existe: reemplazar las 13 repeticiones por
-`with db_conn() as conn:`. No hay que escribir código nuevo, solo dejar de
-reinventar a mano lo que el proyecto ya resolvió una vez.
+SE APLICA
+
+## Motivo, en una frase
+Cumple dos filas de «sí lo aplicas si»: el `if` encadenado crece con cada
+tipo nuevo, y ya hay varios tipos vivos (boleta, factura, nota de crédito),
+no imaginados.
+
+## Principio SOLID que protege
+**O, abierto y cerrado:** un tipo nuevo se agrega con una clase nueva, sin
+editar el código que ya funciona. También **S**: cada tipo tiene una sola
+razón para cambiar, sus propias reglas.
 
 ## Qué se pierde al aplicarlo
-Nada medible. Es un cambio mecánico (buscar y reemplazar con cuidado en los
-`return` tempranos), sin impacto en el comportamiento.
-
-## Patrones descartados (propuestos por la IA, sección siguiente)
-- **Decorator `@with_connection`** que inyecte `conn` como argumento.
-- **Unit of Work** (DDD) para coordinar varias escrituras en una transacción.
-- **Repository genérico** (una clase con todos los métodos de `turnos`).
+Un archivo por tipo más la interfaz, y un salto de indirección: para leer qué
+hace una factura ya no basta con leer un método, hay que ir a su clase. Si las
+ramas fueran de una o dos líneas sin estado, la tabla de funciones daría el
+mismo beneficio con menos archivos; elegimos Strategy porque cada tipo tiene
+reglas propias (cálculo, formato, validación) que no caben en una función suelta.
 
 ---
 
-## Ficha de decisión, Fragmento B
-
-**Archivos:** `backend/src/modules/notifications/consumer.py` (M4) y
-`backend/src/modules/tracking/consumer.py` (M5)
+# Ficha de decisión, Fragmento B
 
 ## Problema que se repite
-Dos módulos casi gemelos: mismo *shape* de imports, mismo `_handle(message)` con
-`async with message.process(): try: ... except Exception`, mismo `start()`. Cada
-uno habla con un "proveedor" distinto — M4 con Expo Push, M5 con PostgreSQL — y
-cada uno interpreta sus propios `evento` de RabbitMQ.
+Dos clases hacen la misma operación de negocio contra dos proveedores
+distintos, cada una con su propio formato, y el código que las usa tiene que
+saber con cuál está hablando.
 
 ## Patrón evaluado
-Template Method con una clase base `ConsumerBase` que defina `_handle` como
-abstracto, o Strategy con un `dict` evento → función (M4 ya hace algo parecido
-con su `dict MENSAJES`).
+Adapter: una interfaz propia del sistema (el puerto) con lo que el negocio
+necesita, y un adaptador por proveedor que traduce a su formato.
+Alternativa mirada: clase base abstracta con lo común y dos subclases
+(Template Method).
 
 ## Decisión
-**NO SE APLICA** ningún patrón por ahora.
+SE APLICA
 
-## Motivo
-Solo hay **dos** consumers, no tres o más. La regla de tres dice que una
-abstracción se justifica cuando el patrón se repite al menos tres veces; con dos
-casos, cualquier clase base es una apuesta a que van a aparecer más consumers
-iguales, y eso no está pedido todavía. Además M4 y M5 difieren en lo importante:
-M4 no toca la base de datos (solo llama a `send_push`), M5 sí y además ramifica
-en dos eventos en vez de uno. Forzarlos a una misma clase base taparía esa
-diferencia real en vez de expresarla.
+## Motivo, en una frase
+Cumple dos filas de «sí lo aplicas si»: ya hay dos casos vivos (dos
+proveedores reales, no uno imaginado), y con el puerto se puede probar el
+dominio con un adaptador falso, sin infraestructura.
 
-## Qué se pierde al no aplicar nada
-Si aparece un M6, hay que copiar el boilerplate una tercera vez (~20 líneas). Se
-acepta ese costo porque construir la abstracción equivocada ahora costaría más
-que copiar 20 líneas una vez más después.
+## Principio SOLID que protege
+**D, inversión de dependencias:** el dominio define el puerto y cada
+proveedor lo implementa en infraestructura. Es la misma regla que ya rompe el
+build desde la semana 6 (`.importlinter`). También **L**: cualquiera de los
+dos adaptadores tiene que servir donde se espera el puerto, sin sorpresas.
 
-## Patrones descartados (propuestos por la IA)
-- **Template Method (`ConsumerBase`)** — descartado por el motivo de arriba (solo
-  2 casos).
-- **Factory de consumers** — descartado: no hay creación dinámica ni configuración
-  en runtime de qué consumer levantar; los dos arrancan siempre juntos en
-  `main.py`. Un Factory no resuelve ningún problema que tengamos hoy.
+## Qué se pierde al aplicarlo
+Una interfaz más y una capa de traducción por proveedor: cada campo pasa por
+un mapeo, y cuando un proveedor cambia su formato hay que actualizar el
+adaptador además del cliente. La herencia se descartó porque comparte código
+interno pero no oculta el formato externo: el que llama seguiría eligiendo
+subclase y conociendo detalles de cada proveedor.
 
 ---
 
-## Ficha de decisión, Fragmento C
-
-**Archivo:** `backend/src/modules/queues/service.py`, función `calcular_turno_asignado`
-
-```python
-def calcular_turno_asignado(numero_turno: int, raciones_max: int) -> int:
-    """Turno grupo al que pertenece una posición dada (1–10)."""
-    batch_size = max(1, math.ceil(raciones_max / 10))
-    return math.ceil(numero_turno / batch_size)
-```
+# Ficha de decisión, Fragmento C
 
 ## Problema que se repite
-Ninguno. Función pura, 3 líneas, sin dependencias externas, con 3 pruebas de
-caracterización que ya pasan (`backend/tests/test_caracterizacion_queues.py`), y
-nadie la tocó desde que se escribió.
+Ninguno. Cuarenta líneas que funcionan, que nadie toca hace un año y que nadie
+prevé cambiar.
+
+## Patrón evaluado
+Ninguno aplicado. Se miraron Strategy y Template Method (por la forma del
+código) y una extracción en funciones más pequeñas.
 
 ## Decisión
-**NO SE APLICA** ningún patrón.
+NO SE APLICA
 
-## Motivo
-No hay una familia de algoritmos intercambiables que pida Strategy (hoy existe
-una sola fórmula), no hay estado que encapsular más allá de los dos enteros que
-ya recibe, y la función es más corta que cualquier patrón que se le quiera
-aplicar.
+## Motivo, en una frase
+Cumple tres filas de «no lo apliques si»: hay una sola implementación y nadie
+prevé otra, el cambio que el patrón absorbería nunca fue pedido, y la única
+justificación sería «por si acaso» o «es buena práctica».
 
-## Patrones descartados (propuestos por la IA)
-- **Value Object `TurnoAsignado`** envolviendo el entero con validación en el
-  constructor — descartado: el único consumidor (`queues/router.py`) solo
-  necesita el entero para la respuesta HTTP; envolver sería indirección sin
-  beneficio.
-- **Strategy para el tamaño de lote** (`ceil(raciones_max / 10)`) — descartado:
-  hoy existe una sola fórmula y no hay pedido de negocio para otras.
+## Principio SOLID que protege
+Ninguno está en riesgo. Las 40 líneas tienen una sola razón para cambiar, y
+esa razón no apareció en un año: no hay un cambio que se esté propagando.
+
+## Qué se pierde al aplicarlo
+Se perdería estabilidad a cambio de nada: tocar código que funciona hace un
+año introduce riesgo de regresión, y con un patrón encima, para entender
+cuarenta líneas habría que abrir varios archivos (otra fila de «no lo
+apliques si»). Si mañana aparece el cambio, se decide entonces, con el caso
+real en la mano.
