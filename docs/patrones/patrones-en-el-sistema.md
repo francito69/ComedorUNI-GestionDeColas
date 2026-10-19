@@ -1,8 +1,9 @@
-# Discusión en equipo — patrones que ya existen en ComedorUNI (Semana 07, paso 1)
+# Anexo — patrones que ya existen en ComedorUNI (Semana 07)
 
-Antes de buscar patrones nuevos (paso 2), el equipo revisó qué patrones **ya
-están presentes** en el código propio, leyendo los módulos reales (no un
-catálogo abstracto). Esto es lo que encontramos, archivo por archivo.
+Complemento de los pasos 1 y 2, que trabajan sobre los fragmentos del
+profesor. Aquí se aplicó el mismo lente al sistema propio: qué patrones **ya
+están presentes** en el código, leyendo los módulos reales. Esto es lo que
+encontramos, archivo por archivo.
 
 ## 1. Singleton
 **Dónde:** `backend/src/shared/db.py` (pool de conexiones Postgres) y el
