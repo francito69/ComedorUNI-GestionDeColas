@@ -1,4 +1,4 @@
-# Notas de la discusión: los tres fragmentos (semana 07, paso 1)
+# Notas de la discusión: los tres fragmentos
 
 Discusión en equipo, sin computadora, sobre los tres fragmentos que entregó el profesor. Regla del paso: primero el problema, después el patrón.
 
