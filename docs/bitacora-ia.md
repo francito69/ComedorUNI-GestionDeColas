@@ -169,8 +169,8 @@ sintaxis, no un rediseño.
 
 Registro del uso de Inteligencia Artificial en las actividades de la Semana 05: el análisis del costo del cambio, la redacción de los Registros de Decisiones Arquitectónicas (ADR-002 y ADR-003) y la especificación de la rodaja vertical con su matriz de trazabilidad.
 
-**Herramienta usada:** Antigravity (Gemini).  
-**Fecha:** 10 de octubre de 2026.  
+**Herramienta usada:** Antigravity (Gemini).
+**Fecha:** 10 de octubre de 2026.
 
 ---
 
@@ -234,36 +234,36 @@ la decisión ya tomada.
 
 ## Fragmento A — `if` encadenado por tipo de comprobante
 
-| Patrón propuesto por la IA | Decisión | Criterio de la teoría | Motivo |
-|---|---|---|---|
-| Strategy | **Aceptado** | Sí: el `if` encadenado crece con cada tipo nuevo; ya hay varios casos vivos | Es el de la ficha: cada tipo nuevo ya obligó a editar el mismo `if`. |
-| Factory Method / Simple Factory | Rechazado | No: tres líneas, cinco archivos | El problema no es crear el objeto, es dónde vive el comportamiento por tipo. Con Strategy, un `dict` tipo → estrategia basta para elegir; una fábrica aparte es una clase sin trabajo propio. |
-| Chain of Responsibility | Rechazado | No: el cambio nunca fue pedido | Cada comprobante lo procesa exactamente un tipo; no hay una cadena de manejadores que se pasen la petición. Agrega un orden implícito más difícil de leer. |
-| State | Rechazado | No: una sola implementación | El tipo del comprobante no cambia durante su vida; no hay transiciones de estado que modelar. |
-| Visitor | Rechazado | No: el cambio nunca fue pedido | Resuelve agregar operaciones nuevas sobre tipos fijos. Aquí pasa lo contrario: lo que crece son los tipos. |
-| Registro por plugins / carga dinámica | Rechazado | No: «por si acaso» | Nadie pidió agregar tipos sin redeploy. |
+| Patrón propuesto por la IA            | Decisión          | Criterio de la teoría                                                         | Motivo                                                                                                                                                                                             |
+| -------------------------------------- | ------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Strategy                               | **Aceptado** | Sí: el `if` encadenado crece con cada tipo nuevo; ya hay varios casos vivos | Es el de la ficha: cada tipo nuevo ya obligó a editar el mismo `if`.                                                                                                                            |
+| Factory Method / Simple Factory        | Rechazado          | No: tres líneas, cinco archivos                                               | El problema no es crear el objeto, es dónde vive el comportamiento por tipo. Con Strategy, un `dict` tipo → estrategia basta para elegir; una fábrica aparte es una clase sin trabajo propio. |
+| Chain of Responsibility                | Rechazado          | No: el cambio nunca fue pedido                                                 | Cada comprobante lo procesa exactamente un tipo; no hay una cadena de manejadores que se pasen la petición. Agrega un orden implícito más difícil de leer.                                     |
+| State                                  | Rechazado          | No: una sola implementación                                                   | El tipo del comprobante no cambia durante su vida; no hay transiciones de estado que modelar.                                                                                                      |
+| Visitor                                | Rechazado          | No: el cambio nunca fue pedido                                                 | Resuelve agregar operaciones nuevas sobre tipos fijos. Aquí pasa lo contrario: lo que crece son los tipos.                                                                                        |
+| Registro por plugins / carga dinámica | Rechazado          | No: «por si acaso»                                                           | Nadie pidió agregar tipos sin redeploy.                                                                                                                                                           |
 
 ## Fragmento B — dos clases casi iguales, dos proveedores
 
-| Patrón propuesto por la IA | Decisión | Criterio de la teoría | Motivo |
-|---|---|---|---|
-| Adapter | **Aceptado** | Sí: dos casos vivos; permite probar el dominio sin infraestructura | Es el de la ficha: dos formatos externos incompatibles para una misma operación. |
-| Template Method (clase base común) | Rechazado | No resuelve el problema nombrado | Comparte código interno, pero el que llama sigue eligiendo subclase y conociendo cada proveedor. No oculta la diferencia de formato. |
-| Facade | Rechazado | No: tres líneas, cinco archivos | Facade simplifica un subsistema complejo; aquí cada proveedor es una sola operación. El Adapter ya expone la interfaz simple. |
-| Abstract Factory | Rechazado | No: una sola implementación | Hay un objeto por proveedor, no una familia de objetos relacionados que deban crearse juntos. |
-| Bridge | Rechazado | No: el cambio nunca fue pedido | Separa dos jerarquías que varían de forma independiente. Aquí varía solo una cosa: el proveedor. |
-| Strategy para elegir proveedor en runtime | Rechazado | No: el cambio nunca fue pedido | No hay pedido de cambiar de proveedor en caliente ni de balancear entre ellos. Si aparece, el puerto del Adapter ya lo permite sin otro patrón. |
-| Decorator (reintentos, logging) | Rechazado | No: «por si acaso»; ningún escenario de calidad lo exige | No hay un problema de reintentos o trazas reportado; serían capas de más. |
+| Patrón propuesto por la IA               | Decisión          | Criterio de la teoría                                              | Motivo                                                                                                                                           |
+| ----------------------------------------- | ------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Adapter                                   | **Aceptado** | Sí: dos casos vivos; permite probar el dominio sin infraestructura | Es el de la ficha: dos formatos externos incompatibles para una misma operación.                                                                |
+| Template Method (clase base común)       | Rechazado          | No resuelve el problema nombrado                                    | Comparte código interno, pero el que llama sigue eligiendo subclase y conociendo cada proveedor. No oculta la diferencia de formato.            |
+| Facade                                    | Rechazado          | No: tres líneas, cinco archivos                                    | Facade simplifica un subsistema complejo; aquí cada proveedor es una sola operación. El Adapter ya expone la interfaz simple.                  |
+| Abstract Factory                          | Rechazado          | No: una sola implementación                                        | Hay un objeto por proveedor, no una familia de objetos relacionados que deban crearse juntos.                                                    |
+| Bridge                                    | Rechazado          | No: el cambio nunca fue pedido                                      | Separa dos jerarquías que varían de forma independiente. Aquí varía solo una cosa: el proveedor.                                             |
+| Strategy para elegir proveedor en runtime | Rechazado          | No: el cambio nunca fue pedido                                      | No hay pedido de cambiar de proveedor en caliente ni de balancear entre ellos. Si aparece, el puerto del Adapter ya lo permite sin otro patrón. |
+| Decorator (reintentos, logging)           | Rechazado          | No: «por si acaso»; ningún escenario de calidad lo exige         | No hay un problema de reintentos o trazas reportado; serían capas de más.                                                                      |
 
 ## Fragmento C — cuarenta líneas estables
 
-| Patrón propuesto por la IA | Decisión | Criterio de la teoría | Motivo |
-|---|---|---|---|
-| Extract Method / dividir en funciones | Rechazado | No: el cambio nunca fue pedido | Es una refactorización, no un patrón, y sin un cambio pedido solo agrega riesgo de regresión a código que funciona hace un año. |
-| Strategy | Rechazado | No: una sola implementación y nadie prevé otra | No hay una segunda variante que intercambiar. |
-| Template Method | Rechazado | No: una sola implementación | No hay una segunda variante del algoritmo que comparta pasos. |
-| Command | Rechazado | No: el cambio nunca fue pedido | Nadie necesita encolar, deshacer o registrar estas operaciones. |
-| Envolver en una clase / Value Object | Rechazado | No: «es buena práctica»; tres líneas, cinco archivos | Indirección sin beneficio: nadie más depende de esa forma y no hay invariantes nuevas que proteger. |
+| Patrón propuesto por la IA           | Decisión | Criterio de la teoría                                   | Motivo                                                                                                                               |
+| ------------------------------------- | --------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Extract Method / dividir en funciones | Rechazado | No: el cambio nunca fue pedido                           | Es una refactorización, no un patrón, y sin un cambio pedido solo agrega riesgo de regresión a código que funciona hace un año. |
+| Strategy                              | Rechazado | No: una sola implementación y nadie prevé otra         | No hay una segunda variante que intercambiar.                                                                                        |
+| Template Method                       | Rechazado | No: una sola implementación                             | No hay una segunda variante del algoritmo que comparta pasos.                                                                        |
+| Command                               | Rechazado | No: el cambio nunca fue pedido                           | Nadie necesita encolar, deshacer o registrar estas operaciones.                                                                      |
+| Envolver en una clase / Value Object  | Rechazado | No: «es buena práctica»; tres líneas, cinco archivos | Indirección sin beneficio: nadie más depende de esa forma y no hay invariantes nuevas que proteger.                                |
 
 ## Lectura del equipo
 
@@ -280,8 +280,5 @@ estaban en la ficha escrita antes de consultar a la IA.
 ## Qué no se delegó
 
 La decisión de cada ficha, el "qué se pierde" de los patrones aplicados, la
-lectura de la tabla de acoplamiento (`docs/acoplamiento/2026-10-17.md`) y el
-acta del recorrido cognitivo (`docs/interfaz/acta-recorrido-cognitivo.md`).
-
-
-
+lectura de la tabla de acoplamiento (`docs/acoplamiento/2026-10-17.md`) y el acta del recorrido cognitivo (`docs/interfaz/acta-flujo-1-equipo-1.md`,
+`acta-flujo-2-equipo-1.md` y `acta-flujo-3-equipo-1.md`).
