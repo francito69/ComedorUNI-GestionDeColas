@@ -11,5 +11,6 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install pytest import-linter pydantic fastapi requests
+      - run: pip install -e . --no-deps
       - run: python -m pytest backend/tests/
       - run: lint-imports

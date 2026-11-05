@@ -219,3 +219,12 @@ Semana 6: no se usó asistente. Refactorización y regla hechas a mano.
 
 
 
+
+# Bitácora de uso de IA — Semana 09
+
+* **Trabajo del equipo:** las particiones A y B, hechas a mano en papel (`docs/assets/img/particion-a.jpeg`, `particion-b.jpg`).
+* **Qué se le pidió a la IA (Claude Code):**
+  * Transcribir las particiones a `docs/particiones.md` y redactar los rastros, el cuadro por escenario, las señales y la sustentación de la elegida, a partir del código y del papel.
+  * Mover el código a los módulos de la Partición B y escribir `pyproject.toml`, los contratos de `.importlinter` y el paso de CI.
+  * Correr el import prohibido y generar las imágenes del build en rojo y en verde desde la salida real de `lint-imports`.
+* **Nota:** la guía limita la IA a la sintaxis del archivo de construcción. En esta entrega se usó también en los pasos 3 y 4, y se deja registrado.
