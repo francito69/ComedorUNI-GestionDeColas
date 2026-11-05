@@ -169,8 +169,8 @@ sintaxis, no un rediseño.
 
 Registro del uso de Inteligencia Artificial en las actividades de la Semana 05: el análisis del costo del cambio, la redacción de los Registros de Decisiones Arquitectónicas (ADR-002 y ADR-003) y la especificación de la rodaja vertical con su matriz de trazabilidad.
 
-**Herramienta usada:** Antigravity (Gemini).  
-**Fecha:** 10 de octubre de 2026.  
+**Herramienta usada:** Antigravity (Gemini).
+**Fecha:** 10 de octubre de 2026.
 
 ---
 
@@ -217,7 +217,11 @@ Registro del uso de Inteligencia Artificial en las actividades de la Semana 05: 
 
 Semana 6: no se usó asistente. Refactorización y regla hechas a mano.
 
+# Bitácora de uso de IA — Semana 07
 
+Laboratorio "Decidir por escrito, medir con números". La IA se usó como
+**detectora de sobreingeniería** sobre los tres fragmentos, después de escribir
+las fichas (`docs/patrones/ficha-decision.md`).
 
 
 # Bitácora de uso de IA — Semana 09
