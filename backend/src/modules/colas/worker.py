@@ -4,7 +4,7 @@ from ...shared.leader_lock import try_acquire
 from ...shared.push import send_push
 from ...shared.rabbitmq import publish
 from ...shared.ws_bus import publish_broadcast, publish_to_session
-from ..reassignment.service import llamar_siguiente
+from .reasignacion import llamar_siguiente
 from .service import (
     active_service_payload,
     cancelar_inactivos,

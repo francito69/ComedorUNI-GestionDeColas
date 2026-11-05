@@ -6,8 +6,8 @@ from pydantic import BaseModel
 from ...shared.db import db_conn
 from ...shared.rabbitmq import publish
 from ...shared.ws_bus import publish_to_session
-from ..auth.redis_store import get_session
-from ..reassignment.service import llamar_siguiente
+from ..identidad.redis_store import get_session
+from .reasignacion import llamar_siguiente
 from .manager import active_service_manager, manager
 from .schemas import (
     ConfirmRequest, ConfirmResponse,

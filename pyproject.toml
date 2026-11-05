@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "comedoruni"
+version = "0.9.0"
+requires-python = ">=3.11"
+
+# Particion B (docs/particiones.md): cada modulo se declara aqui.
+# Las fronteras entre ellos las hace cumplir .importlinter.
+[tool.setuptools]
+packages = [
+    "backend.src",
+    "backend.src.config",
+    "backend.src.shared",
+    "backend.src.modules",
+    "backend.src.modules.identidad",
+    "backend.src.modules.colas",
+    "backend.src.modules.colas.domain",
+    "backend.src.modules.colas.infraestructura",
+    "backend.src.modules.oferta",
+    "backend.src.modules.oferta.config",
+    "backend.src.modules.oferta.menu",
+    "backend.src.modules.avisos",
+    "backend.src.modules.seguimiento",
+]

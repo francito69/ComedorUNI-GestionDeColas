@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import HTTPException, status
 
-from ...shared.db import get_db_conn
+from ....shared.db import get_db_conn
 
 # Tipos que el admin puede configurar. 'PRUEBA' queda fuera (solo para testing).
 CONFIGURABLE_TIPOS = {"ALMUERZO", "CENA"}

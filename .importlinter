@@ -5,6 +5,27 @@ root_package = backend
 name = regla_dominio
 type = forbidden
 source_modules =
-    backend.src.modules.queues.domain
+    backend.src.modules.colas.domain
 forbidden_modules =
-    backend.src.modules.queues.infraestructura
+    backend.src.modules.colas.infraestructura
+
+[importlinter:contract:2]
+name = fronteras_entre_modulos
+type = independence
+modules =
+    backend.src.modules.identidad
+    backend.src.modules.colas
+    backend.src.modules.oferta
+    backend.src.modules.avisos
+    backend.src.modules.seguimiento
+# Unica dependencia permitida: Colas valida la sesion contra Identidad.
+ignore_imports =
+    backend.src.modules.colas.router -> backend.src.modules.identidad.redis_store
+
+[importlinter:contract:3]
+name = shared_no_conoce_modulos
+type = forbidden
+source_modules =
+    backend.src.shared
+forbidden_modules =
+    backend.src.modules

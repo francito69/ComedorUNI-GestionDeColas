@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import psycopg2
 from fastapi import HTTPException, status
 
-from ...shared.db import get_db_conn
+from ....shared.db import get_db_conn
 
 LIMA_TZ = ZoneInfo("America/Lima")
 VALID_TIPOS = {"DESAYUNO", "ALMUERZO", "CENA"}

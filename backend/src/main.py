@@ -7,15 +7,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .modules.auth.router import router as auth_router
-from .modules.menu.router import router as menu_router
-from .modules.queues.router import router as queue_router
-from .modules.config.router import router as config_router
-from .modules.queues.worker import active_service_worker, inactivity_worker
-from .modules.queues.manager import active_service_manager, manager as queue_manager
-from .modules.queues.service import ensure_turno_dia_hoy
-from .modules.notifications.consumer import start as start_m4
-from .modules.tracking.consumer import start as start_m5
+from .modules.identidad.router import router as auth_router
+from .modules.oferta.menu.router import router as menu_router
+from .modules.colas.router import router as queue_router
+from .modules.oferta.config.router import router as config_router
+from .modules.colas.worker import active_service_worker, inactivity_worker
+from .modules.colas.manager import active_service_manager, manager as queue_manager
+from .modules.colas.service import ensure_turno_dia_hoy
+from .modules.avisos.consumer import start as start_m4
+from .modules.seguimiento.consumer import start as start_m5
 from .shared.ws_bus import start_ws_bus_listener
 
 
