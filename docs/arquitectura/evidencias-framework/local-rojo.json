@@ -1,0 +1,11 @@
+{
+  "commit": "8dbed7bda7023c2d7708955b9c82d28b40ca0b6a",
+  "fecha_utc": "2026-11-13T07:07:57.088059+00:00",
+  "resultados": [
+    {
+      "comando": "arquitectura",
+      "codigo_salida": 1,
+      "archivo": "local-rojo-arquitectura.txt"
+    }
+  ]
+}
