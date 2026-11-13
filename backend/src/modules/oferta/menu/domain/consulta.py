@@ -1,7 +1,9 @@
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Protocol
+
+from .eventos import MenuConsultado, PublicadorEventos
 
 
 @dataclass(frozen=True)
@@ -41,8 +43,11 @@ class RepositorioMenu(Protocol):
 
 
 class ConsultarMenu:
-    def __init__(self, repositorio: RepositorioMenu):
+    def __init__(self, repositorio: RepositorioMenu, publicador: PublicadorEventos):
         self.repositorio = repositorio
+        self.publicador = publicador
 
     def ejecutar(self, fecha: date) -> Menu:
-        return self.repositorio.consultar(fecha)
+        menu = self.repositorio.consultar(fecha)
+        self.publicador.publicar(MenuConsultado(menu.fecha, datetime.now(timezone.utc)))
+        return menu

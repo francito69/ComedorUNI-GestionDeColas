@@ -4,7 +4,7 @@ import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -14,14 +14,15 @@ from .seguridad import LimiteRedis, validar_credencial
 from .generado.apis.menu_api_base import BaseMenuApi
 from .generado.models.menu_dia_response import MenuDiaResponse
 from .generado.models.error_response import ErrorResponse
+from .....shared.eventos_memoria import PublicadorEventosMemoria
 
 
 LIMA = ZoneInfo("America/Lima")
 router = APIRouter(prefix="/v1", tags=["menu"])
 
 
-def obtener_consulta():
-    return ConsultarMenu(RepositorioMenuPostgres())
+def obtener_consulta(request: Request):
+    return ConsultarMenu(RepositorioMenuPostgres(), request.app.state.publicador_menu)
 
 
 def obtener_limite():
@@ -106,7 +107,8 @@ class MenuHttp(BaseMenuApi):
         return JSONResponse(content=cuerpo, headers=headers)
 
 
-def instalar_menu(app):
+def instalar_menu(app, publicador=None):
+    app.state.publicador_menu = publicador if publicador is not None else PublicadorEventosMemoria()
     from fastapi.exception_handlers import http_exception_handler
     anterior = app.exception_handlers.get(HTTPException, http_exception_handler)
 

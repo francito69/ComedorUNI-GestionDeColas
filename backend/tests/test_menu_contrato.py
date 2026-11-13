@@ -59,7 +59,7 @@ def cliente(monkeypatch):
     limite = Mock()
     app = FastAPI()
     http.instalar_menu(app)
-    app.dependency_overrides[http.obtener_consulta] = lambda: ConsultarMenu(repo)
+    app.dependency_overrides[http.obtener_consulta] = lambda: ConsultarMenu(repo, Mock())
     app.dependency_overrides[http.obtener_limite] = lambda: limite
     with TestClient(app) as client:
         client.headers['Authorization'] = 'Bearer ' + token()
