@@ -1,7 +1,15 @@
 openapi: 3.1.0
 info:
   title: API de Menú
-  version: 1.0.0
+  version: 1.1.0
+  description: >-
+    Consulta del menú diario. Todas las operaciones son de solo lectura.
+    Las decisiones detrás de cada cambio de la v1.1.0 están en
+    docs/api/acta-ambiguedades.md.
+
+# Punto 10: el endpoint es privado y exige un JWT del sistema de turnos.
+security:
+  - BearerAuth: []
 
 paths:
   /v1/menu:
@@ -12,16 +20,47 @@ paths:
       description: >-
         Retorna el menú de una fecha. Si no se indica, usa la fecha de hoy
         en hora de Perú (UTC-5).
+
+
+        Endpoint privado: lo usa el sistema de gestión de turnos del comedor
+        UNI. Requiere la cabecera `Authorization: Bearer <jwt>`, con el JWT que
+        emite y renueva el sistema de gestión de turnos. Esta API solo valida
+        la firma y la vigencia. Límite: 60 llamadas por minuto por credencial.
+
+
+        La operación solo lee datos y puede repetirse sin riesgo. Un menú ya
+        publicado puede corregirse; la respuesta trae `actualizado_en` y un
+        `ETag` para detectarlo.
+
+
+        Forma del cuerpo cuando falla: 401, 404 y 429 devuelven `ErrorResponse`
+        (`detail` como texto y `code` estable); 422 devuelve
+        `HTTPValidationError` (`detail` como lista). Esta correspondencia no
+        cambia dentro de la v1.
+
+
+        Reintentos: ante un timeout o un error de conexión se puede repetir la
+        misma llamada, con espera creciente y hasta 3 intentos. Un 404 con
+        `code` igual a `menu_no_publicado` puede consultarse de nuevo más
+        tarde; con `sin_servicio` no tiene sentido reintentar. Un 422 no se
+        corrige reintentando. Ante un 401 con `code` igual a `token_expirado`,
+        pedir un JWT nuevo al sistema de turnos y repetir la llamada una sola
+        vez. Ante un 429, esperar los segundos de
+        `Retry-After`.
       operationId: get_menu_dia_v1_menu_get
       parameters:
         - name: fecha
           in: query
           required: false
-          description: Fecha del menú en formato YYYY-MM-DD. Si se omite, se usa hoy.
+          description: >-
+            Fecha del menú en formato YYYY-MM-DD, sin hora ni zona. Cualquier
+            otro formato, incluido un datetime, devuelve 422. Si se omite, se
+            usa hoy.
           schema:
             anyOf:
               - type: string
                 format: date
+                pattern: '^\d{4}-\d{2}-\d{2}$'
               - type: 'null'
             title: Fecha
           examples:
@@ -31,9 +70,27 @@ paths:
             sin_fecha:
               summary: Omitir la fecha (se usa hoy, hora de Perú)
               value: null
+        - name: If-None-Match
+          in: header
+          required: false
+          description: >-
+            Valor del `ETag` recibido en una llamada anterior. Si el menú no
+            cambió, la respuesta es 304 sin cuerpo.
+          schema:
+            type: string
       responses:
         '200':
           description: Menú encontrado para la fecha solicitada.
+          headers:
+            ETag:
+              description: Identifica la versión actual del menú de esa fecha.
+              schema:
+                type: string
+            Cache-Control:
+              description: Se puede guardar hasta 5 minutos, solo en caché privada.
+              schema:
+                type: string
+                example: private, max-age=300
           content:
             application/json:
               schema:
@@ -43,12 +100,13 @@ paths:
                   summary: GET /v1/menu?fecha=2026-11-07
                   value:
                     fecha: '2026-11-07'
+                    actualizado_en: '2026-11-06T18:30:00-05:00'
                     comidas:
                       - id: 11
                         tipo_comida: desayuno
-                        energia_kcal: 420
+                        energia_kcal: 420.0
                         lipidos_g: 12.0
-                        proteinas_g: 15
+                        proteinas_g: 15.0
                         carbohidratos_g: 62.5
                         platos:
                           - id: 100
@@ -57,9 +115,9 @@ paths:
                             nombre: Quinua con leche
                       - id: 12
                         tipo_comida: almuerzo
-                        energia_kcal: 850
+                        energia_kcal: 850.0
                         lipidos_g: 28.5
-                        proteinas_g: 38
+                        proteinas_g: 38.0
                         carbohidratos_g: 110.2
                         platos:
                           - id: 102
@@ -72,30 +130,65 @@ paths:
                             nombre: Refresco de maracuyá
                       - id: 13
                         tipo_comida: cena
-                        energia_kcal: 480
+                        energia_kcal: 480.0
                         lipidos_g: 15.0
-                        proteinas_g: 28
+                        proteinas_g: 28.0
                         carbohidratos_g: 60.5
                         platos:
                           - id: 105
                             nombre: Tallarines verdes con bistec
                           - id: 107
                             nombre: Refresco de chicha morada
-        '404':
+        '304':
+          description: El menú no cambió desde la versión indicada en `If-None-Match`. No trae cuerpo.
+          headers:
+            ETag:
+              schema:
+                type: string
+        '401':
           description: >-
-            No existe un menú disponible para la fecha solicitada, ya sea porque
-            aún no ha sido publicado o porque no hay servicio ese día.
+            Falta el JWT o no es válido (`code: no_autorizado`), o venció
+            (`code: token_expirado`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
-                menu_no_disponible:
+                no_autorizado:
+                  summary: Llamada sin JWT o con uno inválido
+                  value:
+                    code: no_autorizado
+                    detail: Falta la credencial o no es válida
+                token_expirado:
+                  summary: JWT vencido
+                  value:
+                    code: token_expirado
+                    detail: El token venció, solicite uno nuevo
+        '404':
+          description: >-
+            No existe un menú para la fecha solicitada. El campo `code`
+            distingue los dos casos: `menu_no_publicado` (aún no se publicó) y
+            `sin_servicio` (ese día no hay servicio).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                menu_no_publicado:
+                  summary: GET /v1/menu?fecha=2026-11-14
+                  value:
+                    code: menu_no_publicado
+                    detail: El menú de la fecha 2026-11-14 aún no ha sido publicado
+                sin_servicio:
                   summary: GET /v1/menu?fecha=2026-12-25
                   value:
-                    detail: No hay menú disponible para la fecha 2026-12-25
+                    code: sin_servicio
+                    detail: No hay servicio de comedor en la fecha 2026-12-25
         '422':
-          description: La fecha enviada no tiene un formato válido. Debe ser YYYY-MM-DD.
+          description: >-
+            La fecha no tiene el formato YYYY-MM-DD. El texto de `msg` lo
+            genera el validador y puede cambiar: no debe leerse, solo `loc` y
+            `type`.
           content:
             application/json:
               schema:
@@ -109,24 +202,60 @@ paths:
                         msg: Input should be a valid date or datetime, input is too short
                         type: date_from_datetime_parsing
                         input: hola
+        '429':
+          description: Se superó el límite de 60 llamadas por minuto por credencial.
+          headers:
+            Retry-After:
+              description: Segundos de espera antes de volver a llamar.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                limite_excedido:
+                  summary: Límite superado
+                  value:
+                    code: limite_excedido
+                    detail: Demasiadas llamadas, intente de nuevo en 30 segundos
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        JWT emitido y renovado por el sistema de gestión de turnos del comedor
+        UNI. Esta API valida la firma y la vigencia.
   schemas:
     MenuDiaResponse:
       type: object
       title: MenuDiaResponse
-      required: [fecha, comidas]
+      required: [fecha, actualizado_en, comidas]
       properties:
         fecha:
           type: string
           format: date
           title: Fecha
           description: Fecha a la que corresponde el menú.
+        actualizado_en:
+          type: string
+          format: date-time
+          title: Actualizado En
+          description: >-
+            Momento de la última publicación o corrección de este menú, con
+            offset -05:00. Si cambia entre dos llamadas, el menú fue corregido.
         comidas:
           type: array
           title: Comidas
           minItems: 1
-          description: Comidas del día (desayuno, almuerzo, cena). Siempre contiene al menos una.
+          maxItems: 3
+          description: >-
+            Comidas del día, siempre en el orden desayuno, almuerzo, cena y
+            sin repetir `tipo_comida`. Contiene de una a tres: un día puede no
+            traer alguna de ellas.
           items:
             $ref: '#/components/schemas/MenuComidaResponse'
 
@@ -138,33 +267,58 @@ components:
         id:
           type: integer
           title: Id
-          description: Identificador único de la comida.
+          description: >-
+            Identificador de la comida de ese día. Es estable mientras la
+            comida exista y no se reutiliza para otra fecha.
         tipo_comida:
           type: string
           title: Tipo Comida
-          enum: [desayuno, almuerzo, cena]
-          description: Momento del día al que pertenece la comida.
+          x-extensible-enum: [desayuno, almuerzo, cena]
+          description: >-
+            Momento del día al que pertenece la comida. Hoy los valores son
+            desayuno, almuerzo y cena, pero pueden agregarse otros sin cambiar
+            la versión: el cliente debe aceptar valores desconocidos.
         energia_kcal:
           type: number
+          format: double
+          minimum: 0
           title: Energia Kcal
-          description: Energía total de la comida completa, incluido el refresco, en kilocalorías.
+          description: >-
+            Energía total de la comida completa, incluido el refresco, en
+            kilocalorías. Siempre decimal, redondeado a 1 decimal.
         lipidos_g:
           type: number
+          format: double
+          minimum: 0
           title: Lipidos G
-          description: Lípidos totales de la comida completa, incluido el refresco, en gramos.
+          description: >-
+            Lípidos totales de la comida completa, incluido el refresco, en
+            gramos. Siempre decimal, redondeado a 1 decimal.
         proteinas_g:
           type: number
+          format: double
+          minimum: 0
           title: Proteinas G
-          description: Proteínas totales de la comida completa, incluido el refresco, en gramos.
+          description: >-
+            Proteínas totales de la comida completa, incluido el refresco, en
+            gramos. Siempre decimal, redondeado a 1 decimal.
         carbohidratos_g:
           type: number
+          format: double
+          minimum: 0
           title: Carbohidratos G
-          description: Carbohidratos totales de la comida completa, incluido el refresco, en gramos.
+          description: >-
+            Carbohidratos totales de la comida completa, incluido el refresco,
+            en gramos. Siempre decimal, redondeado a 1 decimal.
         platos:
           type: array
           title: Platos
           minItems: 1
-          description: Platos de la comida (entrada, segundo, postre). Almuerzo y cena incluyen siempre un refresco.
+          description: >-
+            Platos de la comida en orden de servicio (entrada, segundo,
+            postre) y con el refresco siempre al final. Almuerzo y cena
+            incluyen siempre un refresco. La posición no identifica el rol de
+            un plato.
           items:
             $ref: '#/components/schemas/PlatoResponse'
 
@@ -176,7 +330,10 @@ components:
         id:
           type: integer
           title: Id
-          description: Identificador único del plato.
+          description: >-
+            Identificador del plato en el catálogo. Es estable entre llamadas y
+            entre días: el mismo plato en otra fecha trae el mismo `id`. Si el
+            nombre se corrige, el `id` no cambia.
         nombre:
           type: string
           title: Nombre
@@ -185,12 +342,21 @@ components:
     ErrorResponse:
       type: object
       title: ErrorResponse
-      required: [detail]
+      required: [code, detail]
       properties:
+        code:
+          type: string
+          title: Code
+          x-extensible-enum: [no_autorizado, token_expirado, menu_no_publicado, sin_servicio, limite_excedido]
+          description: >-
+            Código estable para decidir qué hacer. Pueden agregarse valores
+            nuevos; el cliente debe tratar uno desconocido como error genérico.
         detail:
           type: string
           title: Detail
-          description: Mensaje que explica el motivo del error.
+          description: >-
+            Mensaje para personas que explica el motivo del error. El texto
+            puede cambiar: no debe usarse en la lógica del cliente.
 
     HTTPValidationError:
       type: object
