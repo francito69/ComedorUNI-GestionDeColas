@@ -1,0 +1,12 @@
+pytest>=8,<10
+import-linter>=2,<3
+fastapi
+pydantic
+httpx
+requests
+psycopg2-binary
+redis
+PyJWT[crypto]>=2.10,<3
+tzdata
+jsonschema[format]>=4,<5
+PyYAML>=6,<7

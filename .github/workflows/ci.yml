@@ -2,6 +2,9 @@ name: build
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,7 +13,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pytest import-linter pydantic fastapi requests psycopg2-binary
-      - run: pip install -e . --no-deps
-      - run: python -m pytest backend/tests/
-      - run: lint-imports
+      - name: Instalar dependencias de CI
+        run: python -m pip install -r backend/requirements-ci.txt
+      - name: Instalar el proyecto
+        run: python -m pip install -e . --no-deps
+      - name: Verificar fronteras de arquitectura
+        shell: bash
+        run: |
+          set -o pipefail
+          lint-imports --no-cache 2>&1 | tee arquitectura.log
+      - name: Ejecutar pruebas del backend
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pytest backend/tests/ -q 2>&1 | tee pruebas.log
+      - name: Guardar resultados del build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-build-${{ github.run_id }}
+          path: |
+            arquitectura.log
+            pruebas.log
+          if-no-files-found: ignore
