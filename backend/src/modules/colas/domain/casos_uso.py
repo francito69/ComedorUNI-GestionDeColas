@@ -1,5 +1,3 @@
-from fastapi import HTTPException  # Infracción deliberada para demostrar la regla.
-
 from .puertos import RepositorioTurnos
 
 
