@@ -158,5 +158,5 @@ Sí. La operación solo lee datos. Con la misma fecha se obtiene el mismo menú 
 
 | Rol | Representante | Fecha |
 | :--- | :--- | :--- |
-| **Equipo consumidor (Equipo 2)** | Ricco Diddier Rashuaman (Grupo 2) | 2026-11-12 |
+| **Equipo consumidor (Equipo 2)** | Ricco Diddier Rashuaman Arigan (Grupo 2) | 2026-11-12 |
 | **Equipo dueño de la API de Menú (Equipo 4)** | Carlos Benjamin Fernandez Iquise (Grupo 4) | 2026-11-12 |
