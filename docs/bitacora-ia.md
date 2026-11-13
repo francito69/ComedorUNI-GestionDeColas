@@ -232,3 +232,29 @@ las fichas (`docs/patrones/ficha-decision.md`).
   * Mover el código a los módulos de la Partición B y escribir `pyproject.toml`, los contratos de `.importlinter` y el paso de CI.
   * Correr el import prohibido y generar las imágenes del build en rojo y en verde desde la salida real de `lint-imports`.
 * **Nota:** la guía limita la IA a la sintaxis del archivo de construcción. En esta entrega se usó también en los pasos 3 y 4, y se deja registrado.
+
+# Bitácora de uso de IA — Semana 10
+
+**Herramienta utilizada:** GPT Codex.
+**Fecha:** 13 de noviembre de 2026.
+
+## Contrato y ambigüedades
+
+El equipo planteó la idea completa del endpoint y su comportamiento. La IA
+estructuró esa propuesta en YAML para `docs/api/openapi.yaml`.
+
+El equipo analizó las ambigüedades levantadas por el consumidor y elaboró todas
+las respuestas. Con ese contenido, la IA organizó el cuerpo del documento y
+los ajustes del contrato. Las decisiones y las resoluciones de las ambigüedades
+fueron del equipo.
+
+## Pruebas y flujo por eventos
+
+GPT Codex implementó el flujo de `MenuConsultado`, el puerto de publicación,
+el adaptador en memoria y el consumidor de Seguimiento. También implementó
+y ejecutó las pruebas del flujo y verificó las reglas de arquitectura.
+
+La verificación local terminó con 50 pruebas aprobadas y cuatro contratos de
+arquitectura cumplidos. A partir de esos resultados se amplió
+`docs/api/eventos.md` para describir el recorrido, el efecto del consumidor,
+qué ocurre si falla y las limitaciones de la entrega en memoria.
