@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: API de Menú
+  version: 1.0.0
+
+paths:
+  /v1/menu:
+    get:
+      tags:
+        - menu
+      summary: Obtener menú del día
+      description: >-
+        Retorna el menú de una fecha. Si no se indica, usa la fecha de hoy
+        en hora de Perú (UTC-5).
+      operationId: get_menu_dia_v1_menu_get
+      parameters:
+        - name: fecha
+          in: query
+          required: false
+          description: Fecha del menú en formato YYYY-MM-DD. Si se omite, se usa hoy.
+          schema:
+            anyOf:
+              - type: string
+                format: date
+              - type: 'null'
+            title: Fecha
+          examples:
+            con_fecha:
+              summary: Consultar una fecha específica
+              value: '2026-11-07'
+            sin_fecha:
+              summary: Omitir la fecha (se usa hoy, hora de Perú)
+              value: null
+      responses:
+        '200':
+          description: Menú encontrado para la fecha solicitada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuDiaResponse'
+              examples:
+                menu_encontrado:
+                  summary: GET /v1/menu?fecha=2026-11-07
+                  value:
+                    fecha: '2026-11-07'
+                    comidas:
+                      - id: 11
+                        tipo_comida: desayuno
+                        energia_kcal: 420
+                        lipidos_g: 12.0
+                        proteinas_g: 15
+                        carbohidratos_g: 62.5
+                        platos:
+                          - id: 100
+                            nombre: Pan con huevo
+                          - id: 101
+                            nombre: Quinua con leche
+                      - id: 12
+                        tipo_comida: almuerzo
+                        energia_kcal: 850
+                        lipidos_g: 28.5
+                        proteinas_g: 38
+                        carbohidratos_g: 110.2
+                        platos:
+                          - id: 102
+                            nombre: Sopa de verduras
+                          - id: 103
+                            nombre: Escabeche de pollo
+                          - id: 104
+                            nombre: Gelatina
+                          - id: 106
+                            nombre: Refresco de maracuyá
+                      - id: 13
+                        tipo_comida: cena
+                        energia_kcal: 480
+                        lipidos_g: 15.0
+                        proteinas_g: 28
+                        carbohidratos_g: 60.5
+                        platos:
+                          - id: 105
+                            nombre: Tallarines verdes con bistec
+                          - id: 107
+                            nombre: Refresco de chicha morada
+        '404':
+          description: >-
+            No existe un menú disponible para la fecha solicitada, ya sea porque
+            aún no ha sido publicado o porque no hay servicio ese día.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                menu_no_disponible:
+                  summary: GET /v1/menu?fecha=2026-12-25
+                  value:
+                    detail: No hay menú disponible para la fecha 2026-12-25
+        '422':
+          description: La fecha enviada no tiene un formato válido. Debe ser YYYY-MM-DD.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+              examples:
+                fecha_invalida:
+                  summary: GET /v1/menu?fecha=hola
+                  value:
+                    detail:
+                      - loc: [query, fecha]
+                        msg: Input should be a valid date or datetime, input is too short
+                        type: date_from_datetime_parsing
+                        input: hola
+
+components:
+  schemas:
+    MenuDiaResponse:
+      type: object
+      title: MenuDiaResponse
+      required: [fecha, comidas]
+      properties:
+        fecha:
+          type: string
+          format: date
+          title: Fecha
+          description: Fecha a la que corresponde el menú.
+        comidas:
+          type: array
+          title: Comidas
+          minItems: 1
+          description: Comidas del día (desayuno, almuerzo, cena). Siempre contiene al menos una.
+          items:
+            $ref: '#/components/schemas/MenuComidaResponse'
+
+    MenuComidaResponse:
+      type: object
+      title: MenuComidaResponse
+      required: [id, tipo_comida, energia_kcal, lipidos_g, proteinas_g, carbohidratos_g, platos]
+      properties:
+        id:
+          type: integer
+          title: Id
+          description: Identificador único de la comida.
+        tipo_comida:
+          type: string
+          title: Tipo Comida
+          enum: [desayuno, almuerzo, cena]
+          description: Momento del día al que pertenece la comida.
+        energia_kcal:
+          type: number
+          title: Energia Kcal
+          description: Energía total de la comida completa, incluido el refresco, en kilocalorías.
+        lipidos_g:
+          type: number
+          title: Lipidos G
+          description: Lípidos totales de la comida completa, incluido el refresco, en gramos.
+        proteinas_g:
+          type: number
+          title: Proteinas G
+          description: Proteínas totales de la comida completa, incluido el refresco, en gramos.
+        carbohidratos_g:
+          type: number
+          title: Carbohidratos G
+          description: Carbohidratos totales de la comida completa, incluido el refresco, en gramos.
+        platos:
+          type: array
+          title: Platos
+          minItems: 1
+          description: Platos de la comida (entrada, segundo, postre). Almuerzo y cena incluyen siempre un refresco.
+          items:
+            $ref: '#/components/schemas/PlatoResponse'
+
+    PlatoResponse:
+      type: object
+      title: PlatoResponse
+      required: [id, nombre]
+      properties:
+        id:
+          type: integer
+          title: Id
+          description: Identificador único del plato.
+        nombre:
+          type: string
+          title: Nombre
+          description: Nombre del plato.
+
+    ErrorResponse:
+      type: object
+      title: ErrorResponse
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          title: Detail
+          description: Mensaje que explica el motivo del error.
+
+    HTTPValidationError:
+      type: object
+      title: HTTPValidationError
+      properties:
+        detail:
+          type: array
+          title: Detail
+          items:
+            $ref: '#/components/schemas/ValidationError'
+
+    ValidationError:
+      type: object
+      title: ValidationError
+      required: [loc, msg, type]
+      properties:
+        loc:
+          type: array
+          title: Location
+          items:
+            anyOf:
+              - type: string
+              - type: integer
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
