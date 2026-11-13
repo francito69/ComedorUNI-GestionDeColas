@@ -8,7 +8,7 @@ fi
 
 # La captura corresponde a un terminal real ejecutando import-linter.
 # El código de salida original se propaga después de guardar la imagen.
-xvfb-run -a -s "-screen 0 1700x1350x24" bash -s <<'CAPTURE'
+xvfb-run -a -s "-screen 0 1360x1160x24" bash -s <<'CAPTURE'
 set -euo pipefail
 capture_tmp=$(mktemp -d)
 export ARCH_CAPTURE_TMP="$capture_tmp"
@@ -17,9 +17,13 @@ trap 'rm -f "$capture_tmp/status" "$capture_tmp/done"; rmdir "$capture_tmp"' EXI
 xterm -title "Arquitectura - import-linter" -fa "DejaVu Sans Mono" -fs 10 \
     -geometry 165x67+0+0 -bg '#10151c' -fg '#e6edf3' -e bash -c '
     printf "Commit: %s\nComando: lint-imports --no-cache\n\n" "${GITHUB_SHA:-local}"
-    script -q -e -c "lint-imports --no-cache" arquitectura.log
-    result=$?
-    printf "\nCodigo de salida: %s\n" "$result"
+    lint-imports --no-cache 2>&1 | tee arquitectura.log
+    result=${PIPESTATUS[0]}
+    if [ "$result" -eq 0 ]; then
+        printf "\n\033[32mCodigo de salida: %s\033[0m\n" "$result"
+    else
+        printf "\n\033[31mCodigo de salida: %s\033[0m\n" "$result"
+    fi
     printf "%s" "$result" > "$ARCH_CAPTURE_TMP/status"
     while [ ! -f "$ARCH_CAPTURE_TMP/done" ]; do sleep 0.2; done
 ' &
@@ -39,8 +43,7 @@ if [ ! -f "$capture_tmp/status" ]; then
     exit 1
 fi
 
-sleep 0.5
-scrot arquitectura.png
+scrot -d 2 arquitectura.png
 result=$(cat "$capture_tmp/status")
 touch "$capture_tmp/done"
 wait "$terminal_pid"
