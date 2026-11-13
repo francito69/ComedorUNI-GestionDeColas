@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .modules.identidad.router import router as auth_router
 from .modules.oferta.menu.router import router as menu_router
+from .modules.oferta.menu.adaptadores.http import instalar_menu
 from .modules.colas.router import router as queue_router
 from .modules.oferta.config.router import router as config_router
 from .modules.colas.worker import active_service_worker, inactivity_worker
@@ -86,5 +87,6 @@ def ping():
 
 app.include_router(auth_router)
 app.include_router(menu_router)
+instalar_menu(app)
 app.include_router(queue_router)
 app.include_router(config_router)
