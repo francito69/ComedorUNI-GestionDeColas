@@ -27,6 +27,43 @@ Es una solución enfocada en la operación del comedor: orden, trazabilidad y at
 
 ## Cómo se levanta el proyecto
 
+### Inicio con contenedores desde la raíz
+
+Con Docker y Docker Compose instalados, ejecuta desde la raíz del repositorio:
+
+```bash
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps
+```
+
+El `compose.yaml` de la raíz construye el backend con el `Dockerfile` de dos
+etapas y levanta PostgreSQL, Redis y RabbitMQ. Espera a que los tres servicios
+estén saludables antes de iniciar el backend. La API queda en
+http://localhost:8000/docs y RabbitMQ en http://localhost:15672.
+
+El clon limpio usa valores predeterminados de desarrollo sin necesitar `.env`.
+Para personalizarlos, copia `.env.example` a `.env` en la raíz y completa las
+variables necesarias. Las entradas vacías también usan los valores predeterminados.
+El ejemplo no contiene valores reales; `.env` está excluido de Git y de la imagen.
+Las credenciales predeterminadas de RabbitMQ son `comedor_dev` / `dev`, y la
+contraseña local de PostgreSQL es `dev`. Usa credenciales propias para otros entornos.
+`MENU_JWT_KEY` debe coincidir con la clave del emisor de los tokens del menú.
+
+Los puertos publicados se limitan a `127.0.0.1` por defecto. Para acceso desde
+un dispositivo en la red local, configura `BIND_HOST=0.0.0.0` en `.env` y usa
+la IP de tu computadora en el frontend. PostgreSQL y Redis se acceden desde
+la red interna de Compose. El frontend mantiene su configuración independiente
+en `frontend/src/.env`.
+
+Los datos persisten en volúmenes del proyecto `comedor-local`. Los scripts SQL
+de inicialización solo se ejecutan cuando el volumen de PostgreSQL está vacío;
+cambiar la contraseña en `.env` no cambia la de una base ya inicializada.
+Para detener los servicios conservando sus datos, ejecuta `docker compose down`.
+
+Los archivos de `backend/` se conservan para los flujos existentes. Las
+instrucciones siguientes describen la ejecución del backend fuera de Docker.
+
 ### 1) Requisitos
 
 - Python 3.11+
@@ -38,7 +75,7 @@ Es una solución enfocada en la operación del comedor: orden, trazabilidad y at
 
 Los servicios de infraestructura del proyecto están definidos en:
 
-- [historico/s111-actividad-bosquejo-implementacion/docker-compose.yml](historico/s111-actividad-bosquejo-implementacion/docker-compose.yml)
+- [backend/docker-compose.yml](backend/docker-compose.yml)
 
 Este compose levanta:
 
@@ -49,7 +86,7 @@ Este compose levanta:
 Ejecuta:
 
 ```bash
-docker compose -f historico/s111-actividad-bosquejo-implementacion/docker-compose.yml up -d
+docker compose -f backend/docker-compose.yml up -d
 ```
 
 ### 3) Backend
