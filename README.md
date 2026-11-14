@@ -25,6 +25,26 @@ Es una solución enfocada en la operación del comedor: orden, trazabilidad y at
 - Contenedores: Docker + Docker Compose
 - Infraestructura de eventos: WebSockets + eventos asincrónicos
 
+## Levantar todo con un solo comando
+
+Desde la raíz de un clon del repositorio, sin crear ningún `.env`:
+
+```bash
+docker compose up --build
+```
+
+Con Podman:
+
+```bash
+podman compose up --build
+```
+
+Levanta el backend, PostgreSQL, Redis y RabbitMQ. El backend arranca recién cuando los tres responden su healthcheck. La primera vez tarda varios minutos, porque descarga las imágenes e instala TensorFlow.
+
+El backend queda en <http://localhost:8000> (por ejemplo <http://localhost:8000/ping> o la documentación en <http://localhost:8000/docs>). Para bajar todo: `docker compose down`; para borrar además los datos: `docker compose down -v`.
+
+Los valores por defecto de `compose.yaml` son solo de desarrollo. En otro entorno se copian las variables de [`.env.example`](.env.example) a un `.env`, que no se sube al repositorio.
+
 ## Cómo se levanta el proyecto
 
 ### 1) Requisitos
