@@ -29,30 +29,53 @@ Es una solución enfocada en la operación del comedor: orden, trazabilidad y at
 
 ### 1) Requisitos
 
-- Python 3.11+
-- Node.js 18+
-- Docker Desktop / Docker Engine
+- Docker (Docker Desktop / Docker Engine con Compose v2) **o** Podman (Podman Desktop con `podman compose`)
 - Git
+- Solo para la app móvil: Node.js 18+
 
-### 2) Servicios base
+### 2) Levantar todo el backend con un solo comando
 
-Los servicios de infraestructura del proyecto están definidos en:
-
-- [historico/s111-actividad-bosquejo-implementacion/docker-compose.yml](historico/s111-actividad-bosquejo-implementacion/docker-compose.yml)
-
-Este compose levanta:
-
-- PostgreSQL en puerto 5433
-- Redis en puerto 6379
-- RabbitMQ en puerto 5672 y su UI en 15672
-
-Ejecuta:
+Desde la raíz de un clon limpio, sin crear ningún `.env`:
 
 ```bash
-docker compose -f historico/s111-actividad-bosquejo-implementacion/docker-compose.yml up -d
+docker compose up --build
 ```
 
-### 3) Backend
+Con Podman:
+
+```bash
+podman compose up --build
+```
+
+Ese comando construye la imagen del backend ([Dockerfile](Dockerfile)) y levanta, según [compose.yaml](compose.yaml):
+
+| Servicio | Puerto en tu máquina | Para qué |
+|---|---|---|
+| backend (FastAPI) | 8000 | API, docs en http://localhost:8000/docs |
+| postgres | 5433 | Base de datos (se inicializa con `backend/migrations/001_init.sql`) |
+| redis | 6379 | Sesiones, bus de WebSockets, eventos pendientes |
+| rabbitmq | 5672 · UI 15672 | Eventos entre módulos (`turno.*`) |
+
+El backend arranca recién cuando las tres dependencias pasan su healthcheck. Para comprobar que responde:
+
+```bash
+curl http://localhost:8000/ping
+curl http://localhost:8000/health   # estado del circuito de RabbitMQ y eventos pendientes
+```
+
+- Sin `.env`, Compose usa valores de desarrollo. Para cambiar contraseñas o puertos: `cp .env.example .env` y completa solo lo que necesites. El `.env` nunca se sube.
+- La primera construcción baja TensorFlow (usado por DeepFace) y tarda varios minutos. Las siguientes reusan la capa de dependencias.
+- `docker compose down` apaga todo; `docker compose down -v` también borra los datos de Postgres y Redis.
+- Producción usa [backend/docker-compose.prod.yml](backend/docker-compose.prod.yml), que exige los secretos en `backend/.env.prod`.
+- Experimento de resiliencia (Lab 11): [docs/resiliencia.md](docs/resiliencia.md).
+
+### 3) Backend fuera del contenedor (opcional, con auto-reload)
+
+Para desarrollar con recarga automática, levanta solo las dependencias y corre el backend en tu máquina:
+
+```bash
+docker compose up -d postgres redis rabbitmq
+```
 
 ```bash
 cd backend
@@ -64,6 +87,15 @@ source .venv/bin/activate
 
 pip install -r requirements.txt
 python run.py
+```
+
+`run.py` lee `backend/.env`. Para apuntar a los contenedores de arriba, crea ese archivo con:
+
+```
+DB_PORT=5433
+DB_PASSWORD=dev
+RABBITMQ_USER=dev
+RABBITMQ_PASS=dev
 ```
 
 El backend queda disponible en:

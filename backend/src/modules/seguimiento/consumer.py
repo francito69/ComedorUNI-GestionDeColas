@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import aio_pika
@@ -23,11 +24,11 @@ async def _handle(message: aio_pika.IncomingMessage) -> None:
                 return
 
             if evento == "turno.atendido":
-                registrar_asistencia(est_id, td_id, numero_turno, tipo_comida)
+                await asyncio.to_thread(registrar_asistencia, est_id, td_id, numero_turno, tipo_comida)
                 print(f"[M5] Asistencia registrada — turno #{numero_turno} ({tipo_comida})")
 
             elif evento == "turno.encolado":
-                registrar_encolamiento(est_id, td_id, numero_turno, tipo_comida)
+                await asyncio.to_thread(registrar_encolamiento, est_id, td_id, numero_turno, tipo_comida)
                 print(f"[M5] Encolamiento registrado — turno #{numero_turno} ({tipo_comida})")
 
         except Exception as e:

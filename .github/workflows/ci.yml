@@ -10,7 +10,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pytest import-linter pydantic fastapi requests psycopg2-binary
+      - run: pip install pytest import-linter pydantic fastapi requests psycopg2-binary aio-pika redis "pybreaker~=1.4" "tenacity~=9.1"
       - run: pip install -e . --no-deps
       - run: python -m pytest backend/tests/
       - run: lint-imports
+
+  # La prueba del clon limpio (Lab 11), automatizada: el mismo comando del
+  # README, sin .env, tiene que dejar el sistema respondiendo.
+  contenedores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Levantar con un solo comando
+        run: docker compose up --build --detach --wait --wait-timeout 300
+      - name: El backend responde y ve sus dependencias
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/ping
+          curl --fail --silent --show-error http://localhost:8000/health
+      - name: Logs si algo falló
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Bajar todo
+        if: always()
+        run: docker compose down --volumes

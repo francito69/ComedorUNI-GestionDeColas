@@ -1,0 +1,97 @@
+# Sistema completo con un solo comando, desde un clon limpio:
+#   docker compose up --build      |      podman compose up --build
+#
+# Sin .env, cada ${VAR:-valor} usa el valor de desarrollo que va después de
+# ":-". Esos valores sirven en una laptop y en ningún otro lado: producción
+# usa backend/docker-compose.prod.yml, que exige los secretos en .env.prod.
+name: comedor-uni
+
+services:
+  backend:
+    build: .
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    environment:
+      # Nombres de servicio del compose, nunca una IP: dentro de la red de
+      # Compose cada contenedor se ubica por su nombre.
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-comedor_uni}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-dev}
+      DB_CONNECT_TIMEOUT_S: ${DB_CONNECT_TIMEOUT_S:-3}
+      DB_BREAKER_FAIL_MAX: ${DB_BREAKER_FAIL_MAX:-3}
+      DB_BREAKER_RESET_S: ${DB_BREAKER_RESET_S:-10}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-dev}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-dev}
+      # Resiliencia del publicador de eventos (ver docs/resiliencia.md).
+      RABBITMQ_PUBLISH_TIMEOUT_S: ${RABBITMQ_PUBLISH_TIMEOUT_S:-2}
+      RABBITMQ_BREAKER_FAIL_MAX: ${RABBITMQ_BREAKER_FAIL_MAX:-5}
+      RABBITMQ_BREAKER_RESET_S: ${RABBITMQ_BREAKER_RESET_S:-30}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      # La imagen slim no trae curl; se usa el Python que ya está adentro.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ping', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  postgres:
+    image: docker.io/library/postgres:15
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-comedor_uni}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev}
+    ports:
+      # Expuesto solo para depurar con un cliente local (psql, DBeaver).
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # Solo se ejecuta la primera vez, con el volumen vacío.
+      - ./backend/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: docker.io/library/redis:7
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: docker.io/library/rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-dev}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-dev}
+    ports:
+      - "${RABBITMQ_HOST_PORT:-5672}:5672"
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
+    healthcheck:
+      # check_port_connectivity y no ping: ping responde antes de que el
+      # puerto AMQP acepte conexiones (lo vimos en el primer arranque).
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  pg_data:
+  redis_data:

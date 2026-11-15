@@ -33,7 +33,8 @@ async def inactivity_worker():
             continue
         try:
             # ── Ping a los que llevan 3 min sin responder ──────────────────
-            for t in get_turnos_a_notificar():
+            # Trabajo de BD en un hilo: psycopg2 bloquearía el event loop.
+            for t in await asyncio.to_thread(get_turnos_a_notificar):
                 await publish_to_session(t["codigo"], {
                     "type":    "ping_request",
                     "mensaje": "¿Sigues en la cola? Confirma tu presencia.",
@@ -42,7 +43,7 @@ async def inactivity_worker():
                 # Push se delega a M4 vía RabbitMQ (turno.llamado ya lo publicó antes)
 
             # ── Cancelar inactivos ─────────────────────────────────────────
-            cancelados = cancelar_inactivos()
+            cancelados = await asyncio.to_thread(cancelar_inactivos)
             for c in cancelados:
                 codigo       = c["codigo"]
                 turno_dia_id = c["turno_dia_id"]
@@ -59,8 +60,8 @@ async def inactivity_worker():
                 }))
 
             # ── Auto-llamar siguiente turno (grupo completo) ───────────────
-            for turno_dia_id in get_turno_dias_en_servicio():
-                for llamado in llamar_siguiente(turno_dia_id):
+            for turno_dia_id in await asyncio.to_thread(get_turno_dias_en_servicio):
+                for llamado in await asyncio.to_thread(llamar_siguiente, turno_dia_id):
                     codigo     = llamado["codigo"]
                     numero     = llamado["numero_turno"]
                     push_token = llamado["push_token"]
@@ -103,6 +104,6 @@ async def active_service_worker():
         if not await try_acquire("active_service_worker", ACTIVE_SERVICE_POLL_SECONDS - 3):
             continue
         try:
-            await publish_broadcast(active_service_payload())
+            await publish_broadcast(await asyncio.to_thread(active_service_payload))
         except Exception as e:
             print(f"[Queue] Error en active_service_worker: {e}")

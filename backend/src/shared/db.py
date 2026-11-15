@@ -5,9 +5,23 @@ from contextlib import contextmanager
 import psycopg2
 import psycopg2.extensions
 import psycopg2.pool
+import pybreaker
 
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
 _pool_init_lock = threading.Lock()
+
+# Circuit breaker al TOMAR conexión (docs/resiliencia.md). Medido en el Lab 11:
+# con Postgres caído cada intento de conexión tarda ~4 s (el DNS de "postgres"
+# no resuelve) y ThreadedConnectionPool los crea dentro de su lock, así que 10
+# peticiones hacían fila: 10 × 4 s, varias pasaban los 30 s. Con el circuito
+# abierto se responde 503 al instante (handler en main.py) en vez de hacer fila.
+# PoolError (pool lleno) es sobrecarga, no caída: no abre el circuito.
+db_breaker = pybreaker.CircuitBreaker(
+    fail_max=int(os.getenv("DB_BREAKER_FAIL_MAX", "3")),
+    reset_timeout=float(os.getenv("DB_BREAKER_RESET_S", "10")),
+    exclude=[psycopg2.pool.PoolError],
+    name="postgres",
+)
 
 
 class _PooledConnectionProxy:
@@ -69,10 +83,14 @@ def _get_pool() -> psycopg2.pool.ThreadedConnectionPool:
                 password = os.getenv("DB_PASSWORD", "postgres")
                 minconn  = int(os.getenv("DB_POOL_MIN", "1"))
                 maxconn  = int(os.getenv("DB_POOL_MAX", "20"))
+                # Sin esto libpq espera lo que diga el TCP del sistema operativo
+                # (minutos) si Postgres no contesta. Ver docs/resiliencia.md.
+                connect_timeout = int(os.getenv("DB_CONNECT_TIMEOUT_S", "3"))
                 print(f"[DB] Creando pool ({minconn}-{maxconn}) hacia {host}:{port}/{dbname} como {user}")
                 _pool = psycopg2.pool.ThreadedConnectionPool(
                     minconn, maxconn,
                     host=host, port=port, dbname=dbname, user=user, password=password,
+                    connect_timeout=connect_timeout,
                 )
     return _pool
 
@@ -84,6 +102,10 @@ def get_db_conn() -> psycopg2.extensions.connection:
     terminar, tal como antes — eso ahora libera la conexión de vuelta al
     pool en vez de cerrarla físicamente.
     """
+    return _PooledConnectionProxy(db_breaker.call(_tomar_conexion))
+
+
+def _tomar_conexion() -> psycopg2.extensions.connection:
     pool = _get_pool()
     conn = pool.getconn()
     if conn.closed:
@@ -91,7 +113,7 @@ def get_db_conn() -> psycopg2.extensions.connection:
         # La descartamos del pool y pedimos una nueva.
         pool.putconn(conn, close=True)
         conn = pool.getconn()
-    return _PooledConnectionProxy(conn)
+    return conn
 
 
 @contextmanager
