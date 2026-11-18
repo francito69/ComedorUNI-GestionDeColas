@@ -1,15 +1,25 @@
-# Solo el backend forma parte del contexto de construccion.
-**
-!backend/
-!backend/**
+# El contexto de build es la raíz del repo; solo backend/ entra a la imagen.
+# Todo lo demás se excluye para que el build sea rápido y no se filtren secretos.
+.git
+.github
+frontend
+docs
+historico
+*.pdf
+.DS_Store
+
+# Secretos: nunca dentro de una imagen.
 **/.env
 **/.env.*
+!**/.env.example
+!**/.env.prod.example
+
+# Basura local de Python
+**/__pycache__
+**/*.py[cod]
 **/.venv
 **/venv
-**/__pycache__
-**/*.pyc
 **/.pytest_cache
-**/tests
-**/*.log
-backend/docker-compose*.yml
-backend/Dockerfile
+**/.mypy_cache
+.import_linter_cache
+backend/tests

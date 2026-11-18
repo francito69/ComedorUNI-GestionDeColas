@@ -233,28 +233,20 @@ las fichas (`docs/patrones/ficha-decision.md`).
   * Correr el import prohibido y generar las imágenes del build en rojo y en verde desde la salida real de `lint-imports`.
 * **Nota:** la guía limita la IA a la sintaxis del archivo de construcción. En esta entrega se usó también en los pasos 3 y 4, y se deja registrado.
 
-# Bitácora de uso de IA — Semana 10
+# Bitácora de uso de IA — Semana 11
 
-**Herramienta utilizada:** GPT Codex.
-**Fecha:** 13 de noviembre de 2026.
+Laboratorio "Un comando, y después romperlo". Asistente: Claude Code.
 
-## Contrato y ambigüedades
-
-El equipo planteó la idea completa del endpoint y su comportamiento. La IA
-estructuró esa propuesta en YAML para `docs/api/openapi.yaml`.
-
-El equipo analizó las ambigüedades levantadas por el consumidor y elaboró todas
-las respuestas. Con ese contenido, la IA organizó el cuerpo del documento y
-los ajustes del contrato. Las decisiones y las resoluciones de las ambigüedades
-fueron del equipo.
-
-## Pruebas y flujo por eventos
-
-GPT Codex implementó el flujo de `MenuConsultado`, el puerto de publicación,
-el adaptador en memoria y el consumidor de Seguimiento. También implementó
-y ejecutó las pruebas del flujo y verificó las reglas de arquitectura.
-
-La verificación local terminó con 50 pruebas aprobadas y cuatro contratos de
-arquitectura cumplidos. A partir de esos resultados se amplió
-`docs/api/eventos.md` para describir el recorrido, el efecto del consumidor,
-qué ocurre si falla y las limitaciones de la entrega en memoria.
+* **Qué generó la IA (plomería):**
+  * `Dockerfile` en dos etapas (venv en la etapa de build, imagen `python:3.12-slim` sin root para ejecutar), `.dockerignore`, `compose.yaml` con healthchecks y valores `${VAR:-dev}`, `.env.example` sin valores y el comando del README.
+  * El job `contenedores` del CI, que levanta el sistema desde cero con el mismo comando del README.
+  * `backend/scripts/experimento_resiliencia.py`, para inyectar la falla y medir siempre igual, antes y después.
+  * El código del patrón (`backend/src/shared/rabbitmq.py`) con pybreaker y tenacity, y sus tests.
+* **Qué tuvo que corregirse sobre la marcha (lo destapó el experimento, no el plan):**
+  * El healthcheck de RabbitMQ con `rabbitmq-diagnostics ping` daba "healthy" antes de que el puerto AMQP aceptara conexiones. Se cambió a `check_port_connectivity`.
+  * **Errores de la IA en el diagnóstico:** con el patrón aplicado se seguían perdiendo de 9 a 14 de 20 eventos. La IA propuso tres causas que la medición desmintió (pool de hilos agotado, cancelación de aiormq, presión de memoria del equipo) y en un momento lo dio por resuelto sin estarlo. Lo resolvió la pila de la tarea trabada: el tope externo de 1 s sobre los comandos de Redis dejaba trabado el lock del pool de redis-py 8.1. Corrección: un cliente Redis propio con `socket_timeout`, sin cortes desde afuera. Resultado: 20 de 20 en 2 corridas.
+  * Con Postgres caído, `/join` seguía haciendo fila (10 × 4 s) porque el pool de psycopg2 crea las conexiones dentro de su lock. Se agregó un circuit breaker al tomar conexión.
+  * Un "backend congelado" resultó ser un artefacto de la medición: en Windows `localhost` resolvía a `::1`, donde escucha `wslrelay.exe`. El script pasó a usar `127.0.0.1`.
+  * La caída de Postgres colgaba hasta `/ping`. Causa: endpoints `async def` que llaman a psycopg2 (síncrono) bloquean el event loop. Se movió ese trabajo a hilos con `asyncio.to_thread`.
+* **Qué decide y debe sustentar el equipo:** qué dependencia se rompe, la hipótesis escrita antes de cada falla, la lectura de los resultados y los números del circuito (`docs/resiliencia.md`, sección "Valores elegidos"). La IA propuso valores con su motivo; el equipo tiene que poder defenderlos o cambiarlos.
+* **Nota:** igual que en la semana 9, la IA se usó más allá de la plomería (también en el código del patrón y en la corrida del experimento), y se deja registrado.

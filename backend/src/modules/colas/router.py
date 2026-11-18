@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 
 from fastapi import APIRouter, Body, HTTPException, WebSocket, WebSocketDisconnect
@@ -72,8 +73,21 @@ def register_push_token(data: PushTokenRequest = Body(...)):
 
 # ── Cola ─────────────────────────────────────────────────────────────────────
 
+# Los endpoints async hacen su trabajo de BD en un hilo (asyncio.to_thread):
+# psycopg2 es síncrono, y llamarlo directo dentro de un `async def` bloquea el
+# event loop del proceso entero. Medido en el Lab 11 (docs/resiliencia.md): con
+# Postgres caído, hasta /ping se colgaba 30 s porque cada /join congelaba el loop.
+
 @router.post("/join", response_model=JoinQueueResponse)
 async def join_queue(data: JoinQueueRequest = Body(...)):
+    respuesta, evento = await asyncio.to_thread(_unirse_a_la_cola, data)
+    # M5: registrar encolamiento. El turno ya está guardado: si RabbitMQ no
+    # responde, publish() lo deja pendiente y la respuesta no espera.
+    await publish("turno.encolado", evento)
+    return respuesta
+
+
+def _unirse_a_la_cola(data: JoinQueueRequest) -> tuple[JoinQueueResponse, dict]:
     session  = _require_session(data.sid)
     codigo   = session["codigo"]
 
@@ -104,8 +118,7 @@ async def join_queue(data: JoinQueueRequest = Body(...)):
     numero = crear_turno(estudiante_id, turno_dia_id)
     posicion = posicion_en_cola(turno_dia_id, numero)
 
-    # M5: registrar encolamiento
-    await publish("turno.encolado", {
+    evento = {
         "evento":        "turno.encolado",
         "codigo":        codigo,
         "estudiante_id": estudiante_id,
@@ -113,15 +126,15 @@ async def join_queue(data: JoinQueueRequest = Body(...)):
         "numero_turno":  numero,
         "tipo_comida":   turno_dia["tipo"],
         "timestamp":     _now(),
-    })
-
-    return JoinQueueResponse(
+    }
+    respuesta = JoinQueueResponse(
         numero_turno=numero,
         tipo=turno_dia["tipo"],
         posicion=posicion,
         raciones_restantes=restantes - 1,
         mensaje=f"Eres el número {numero} en la cola de {turno_dia['tipo'].lower()}",
     )
+    return respuesta, evento
 
 
 @router.get("/status", response_model=TurnoStatusResponse)
@@ -152,6 +165,14 @@ def queue_status(sid: str):
 
 @router.post("/confirm", response_model=ConfirmResponse)
 async def confirm_presence(data: ConfirmRequest = Body(...)):
+    respuesta, atendido, siguientes = await asyncio.to_thread(_confirmar_presencia, data)
+    if atendido:
+        await publish("turno.atendido", atendido)  # M5: registrar asistencia
+        await _avisar_siguientes(siguientes, atendido["turno_dia_id"], atendido["tipo_comida"])
+    return respuesta
+
+
+def _confirmar_presencia(data: ConfirmRequest) -> tuple[ConfirmResponse, dict | None, list[dict]]:
     session  = _require_session(data.sid)
     codigo   = session["codigo"]
 
@@ -162,39 +183,20 @@ async def confirm_presence(data: ConfirmRequest = Body(...)):
         raise HTTPException(status_code=400, detail=f"Tu turno está {turno['estado']}")
 
     turno_dia_id = turno["turno_dia_id"]
-    tipo_comida  = turno["tipo"]
     nuevo_estado = confirmar_turno(turno["id"], turno["estado"])
 
+    atendido, siguientes = None, []
     if nuevo_estado == "ATENDIDO":
-        estudiante_id = get_estudiante_id(codigo)
-        # M5: registrar asistencia
-        await publish("turno.atendido", {
+        atendido = {
             "evento":        "turno.atendido",
             "codigo":        codigo,
-            "estudiante_id": estudiante_id,
+            "estudiante_id": get_estudiante_id(codigo),
             "turno_dia_id":  turno_dia_id,
             "numero_turno":  turno["numero_turno"],
-            "tipo_comida":   tipo_comida,
+            "tipo_comida":   turno["tipo"],
             "timestamp":     _now(),
-        })
-        # Llamar al siguiente turno (grupo completo). Se publica al bus en vez
-        # de mandar directo al manager local: con varios workers de uvicorn,
-        # ese estudiante puede estar conectado a OTRO proceso (ver ws_bus.py).
-        for sig in llamar_siguiente(turno_dia_id):
-            await publish_to_session(sig["codigo"], {
-                "type":    "llamado",
-                "turno":   sig["numero_turno"],
-                "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
-            })
-            await publish("turno.llamado", {
-                "evento":       "turno.llamado",
-                "codigo":       sig["codigo"],
-                "numero_turno": sig["numero_turno"],
-                "tipo_comida":  tipo_comida,
-                "push_token":   sig["push_token"],
-                "turno_dia_id": turno_dia_id,
-                "timestamp":    _now(),
-            })
+        }
+        siguientes = llamar_siguiente(turno_dia_id)
 
     raciones_max  = get_raciones_max_turno_dia(turno_dia_id)
     turno_asignado = (
@@ -205,11 +207,35 @@ async def confirm_presence(data: ConfirmRequest = Body(...)):
         "ATENDIDO":  "Turno confirmado. Dirígete al comedor.",
         "ESPERANDO": "Presencia confirmada. Sigue esperando tu turno.",
     }
-    return ConfirmResponse(
+    respuesta = ConfirmResponse(
         estado=nuevo_estado,
         mensaje=mensajes[nuevo_estado],
         turno_asignado=turno_asignado,
     )
+    return respuesta, atendido, siguientes
+
+
+async def _avisar_siguientes(siguientes: list[dict], turno_dia_id: int, tipo_comida: str) -> None:
+    """
+    Llama al siguiente grupo. Se publica al bus en vez de mandar directo al
+    manager local: con varios workers de uvicorn, ese estudiante puede estar
+    conectado a OTRO proceso (ver ws_bus.py).
+    """
+    for sig in siguientes:
+        await publish_to_session(sig["codigo"], {
+            "type":    "llamado",
+            "turno":   sig["numero_turno"],
+            "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
+        })
+        await publish("turno.llamado", {
+            "evento":       "turno.llamado",
+            "codigo":       sig["codigo"],
+            "numero_turno": sig["numero_turno"],
+            "tipo_comida":  tipo_comida,
+            "push_token":   sig["push_token"],
+            "turno_dia_id": turno_dia_id,
+            "timestamp":    _now(),
+        })
 
 
 def _salir_de_la_cola(sid: str) -> dict:
@@ -261,7 +287,7 @@ async def active_service_ws(ws: WebSocket):
     """
     await active_service_manager.connect(ws)
     try:
-        await ws.send_json(active_service_payload())
+        await ws.send_json(await asyncio.to_thread(active_service_payload))
         while True:
             await ws.receive_text()   # mantiene viva la conexión; el contenido se ignora
     except WebSocketDisconnect:
@@ -285,52 +311,46 @@ async def queue_websocket(ws: WebSocket, sid: str):
             msg = await ws.receive_json()
 
             if msg.get("type") == "ping":
-                with db_conn() as conn:
-                    turno = get_turno_activo_por_codigo(codigo, conn)
-                    if turno and turno["estado"] in ("ESPERANDO", "LLAMADO"):
-                        confirmar_turno(turno["id"], "ESPERANDO", conn)
+                await asyncio.to_thread(_registrar_ping, codigo)
                 await manager.send(codigo, {"type": "pong"})
 
             elif msg.get("type") == "confirmar":
-                with db_conn() as conn:
-                    turno = get_turno_activo_por_codigo(codigo, conn)
-                    if not turno or turno["estado"] != "LLAMADO":
-                        continue
-                    turno_dia_id  = turno["turno_dia_id"]
-                    tipo_comida   = turno["tipo"]
-                    confirmar_turno(turno["id"], "LLAMADO", conn)
-                    estudiante_id = get_estudiante_id(codigo, conn)
-                    siguientes    = llamar_siguiente(turno_dia_id, conn)
-
-                await publish("turno.atendido", {
-                    "evento":        "turno.atendido",
-                    "codigo":        codigo,
-                    "estudiante_id": estudiante_id,
-                    "turno_dia_id":  turno_dia_id,
-                    "numero_turno":  turno["numero_turno"],
-                    "tipo_comida":   tipo_comida,
-                    "timestamp":     _now(),
-                })
+                confirmado = await asyncio.to_thread(_confirmar_por_ws, codigo)
+                if not confirmado:
+                    continue
+                atendido, siguientes = confirmado
+                await publish("turno.atendido", atendido)
                 await publish_to_session(codigo, {
                     "type":    "estado",
                     "estado":  "ATENDIDO",
                     "mensaje": "Turno confirmado. Dirígete al comedor.",
                 })
-                for sig in siguientes:
-                    await publish_to_session(sig["codigo"], {
-                        "type":    "llamado",
-                        "turno":   sig["numero_turno"],
-                        "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
-                    })
-                    await publish("turno.llamado", {
-                        "evento":       "turno.llamado",
-                        "codigo":       sig["codigo"],
-                        "numero_turno": sig["numero_turno"],
-                        "tipo_comida":  tipo_comida,
-                        "push_token":   sig["push_token"],
-                        "turno_dia_id": turno_dia_id,
-                        "timestamp":    _now(),
-                    })
+                await _avisar_siguientes(siguientes, atendido["turno_dia_id"], atendido["tipo_comida"])
 
     except WebSocketDisconnect:
         manager.disconnect(codigo)
+
+
+def _registrar_ping(codigo: str) -> None:
+    with db_conn() as conn:
+        turno = get_turno_activo_por_codigo(codigo, conn)
+        if turno and turno["estado"] in ("ESPERANDO", "LLAMADO"):
+            confirmar_turno(turno["id"], "ESPERANDO", conn)
+
+
+def _confirmar_por_ws(codigo: str) -> tuple[dict, list[dict]] | None:
+    with db_conn() as conn:
+        turno = get_turno_activo_por_codigo(codigo, conn)
+        if not turno or turno["estado"] != "LLAMADO":
+            return None
+        confirmar_turno(turno["id"], "LLAMADO", conn)
+        atendido = {
+            "evento":        "turno.atendido",
+            "codigo":        codigo,
+            "estudiante_id": get_estudiante_id(codigo, conn),
+            "turno_dia_id":  turno["turno_dia_id"],
+            "numero_turno":  turno["numero_turno"],
+            "tipo_comida":   turno["tipo"],
+            "timestamp":     _now(),
+        }
+        return atendido, llamar_siguiente(turno["turno_dia_id"], conn)
