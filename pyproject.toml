@@ -22,6 +22,11 @@ packages = [
     "backend.src.modules.oferta",
     "backend.src.modules.oferta.config",
     "backend.src.modules.oferta.menu",
+    "backend.src.modules.oferta.menu.domain",
+    "backend.src.modules.oferta.menu.adaptadores",
+    "backend.src.modules.oferta.menu.adaptadores.generado",
+    "backend.src.modules.oferta.menu.adaptadores.generado.apis",
+    "backend.src.modules.oferta.menu.adaptadores.generado.models",
     "backend.src.modules.avisos",
     "backend.src.modules.seguimiento",
 ]

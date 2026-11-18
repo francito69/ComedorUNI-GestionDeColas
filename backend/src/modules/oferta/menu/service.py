@@ -46,10 +46,10 @@ def _persist_menu(conn, fecha: date, comidas: list[dict]) -> None:
                 ),
             )
             menu_id = cur.fetchone()[0]
-            for plato in item.get("platos", []):
+            for orden, plato in enumerate(item.get("platos", [])):
                 cur.execute(
-                    "INSERT INTO menu_platos (menu_dia_id, nombre) VALUES (%s, %s)",
-                    (menu_id, plato.get("nombre")),
+                    "INSERT INTO menu_platos (menu_dia_id, nombre, plato_id, orden, es_refresco) VALUES (%s, %s, %s, %s, %s)",
+                    (menu_id, plato.get("nombre"), plato.get("plato_catalogo_id"), orden, plato.get("es_refresco", False)),
                 )
         conn.commit()
 
@@ -89,20 +89,31 @@ def update_menu_dia(fecha: date, comidas: list[dict]) -> list[dict]:
         with conn.cursor() as cur:
             cur.execute("BEGIN")
             cur.execute("DELETE FROM menu_platos WHERE menu_dia_id IN (SELECT id FROM menu_dia WHERE fecha=%s)", (fecha,))
-            cur.execute("DELETE FROM menu_dia WHERE fecha=%s", (fecha,))
+            cur.execute(
+                "DELETE FROM menu_dia WHERE fecha=%s AND tipo_comida <> ALL(%s)",
+                (fecha, [str(item["tipo_comida"]).upper() for item in comidas]),
+            )
             for item in comidas:
                 tipo = str(item.get("tipo_comida", "")).upper()
                 cur.execute(
                     """
                     INSERT INTO menu_dia (fecha, tipo_comida, energia_kcal, lipidos_g, proteinas_g, carbohidratos_g)
                     VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (fecha, tipo_comida) DO UPDATE SET
+                        energia_kcal=EXCLUDED.energia_kcal,
+                        lipidos_g=EXCLUDED.lipidos_g,
+                        proteinas_g=EXCLUDED.proteinas_g,
+                        carbohidratos_g=EXCLUDED.carbohidratos_g
                     """,
                     (fecha, tipo, item.get("energia_kcal"), item.get("lipidos_g"), item.get("proteinas_g"), item.get("carbohidratos_g")),
                 )
                 cur.execute("SELECT id FROM menu_dia WHERE fecha=%s AND tipo_comida=%s", (fecha, tipo))
                 menu_id = cur.fetchone()[0]
-                for plato in item.get("platos", []):
-                    cur.execute("INSERT INTO menu_platos (menu_dia_id, nombre) VALUES (%s, %s)", (menu_id, plato.get("nombre")))
+                for orden, plato in enumerate(item.get("platos", [])):
+                    cur.execute(
+                        "INSERT INTO menu_platos (menu_dia_id, nombre, plato_id, orden, es_refresco) VALUES (%s, %s, %s, %s, %s)",
+                        (menu_id, plato.get("nombre"), plato.get("plato_catalogo_id"), orden, plato.get("es_refresco", False)),
+                    )
             conn.commit()
         return get_menu(fecha)
     except psycopg2.IntegrityError as exc:

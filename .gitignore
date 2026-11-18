@@ -5,6 +5,10 @@
 
 venv/
 .venv/
+.venv-api/
+.venv-contract/
+build/generado/
+build/verificacion/
 env/
 .env
 node_modules/

@@ -3,6 +3,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Body, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from ...shared.db import db_conn
 from ...shared.rabbitmq import publish
@@ -17,7 +18,6 @@ from .schemas import (
 )
 from .service import (
     active_service_payload,
-    calcular_turno_asignado,
     cancelar_turno,
     confirmar_turno,
     get_raciones_max_turno_dia,
@@ -34,6 +34,7 @@ from .service import (
     posicion_en_cola,
     raciones_usadas,
     save_push_token,
+    turno_asignado_de,
     turno_existente,
 )
 
@@ -148,7 +149,7 @@ def queue_status(sid: str):
     turno_dia_id  = turno["turno_dia_id"]
     raciones_max  = get_raciones_max_turno_dia(turno_dia_id)
     turno_asignado = (
-        calcular_turno_asignado(turno["numero_turno"], raciones_max)
+        turno_asignado_de(turno["id"], raciones_max)
         if turno["estado"] == "ATENDIDO" else None
     )
     return TurnoStatusResponse(
@@ -199,7 +200,7 @@ def _confirmar_presencia(data: ConfirmRequest) -> tuple[ConfirmResponse, dict | 
 
     raciones_max  = get_raciones_max_turno_dia(turno_dia_id)
     turno_asignado = (
-        calcular_turno_asignado(turno["numero_turno"], raciones_max)
+        turno_asignado_de(turno["id"], raciones_max)
         if nuevo_estado == "ATENDIDO" else None
     )
     mensajes = {
@@ -237,19 +238,41 @@ async def _avisar_siguientes(siguientes: list[dict], turno_dia_id: int, tipo_com
         })
 
 
-@router.post("/leave")
-def leave_queue(data: ConfirmRequest = Body(...)):
-    session = _require_session(data.sid)
-    codigo  = session["codigo"]
+def _salir_de_la_cola(sid: str) -> dict:
+    """Parte síncrona de /leave. Corre en el threadpool."""
+    codigo = _require_session(sid)["codigo"]
 
     turno = get_turno_activo_por_codigo(codigo)
     if not turno:
-        return {"status": "ok", "mensaje": "No había turno activo"}
+        return {"mensaje": "No había turno activo", "siguientes": [], "turno": None}
     if turno["estado"] in ("ATENDIDO", "CANCELADO"):
-        return {"status": "ok", "mensaje": "Turno ya finalizado"}
+        return {"mensaje": "Turno ya finalizado", "siguientes": [], "turno": None}
 
     cancelar_turno(turno["id"])
-    return {"status": "ok", "mensaje": "Saliste de la cola"}
+    # Si ya lo habían llamado, su cupo pasa de inmediato a la siguiente persona.
+    siguientes = llamar_siguiente(turno["turno_dia_id"]) if turno["estado"] == "LLAMADO" else []
+    return {"mensaje": "Saliste de la cola", "siguientes": siguientes, "turno": turno}
+
+
+@router.post("/leave")
+async def leave_queue(data: ConfirmRequest = Body(...)):
+    r = await run_in_threadpool(_salir_de_la_cola, data.sid)
+    for sig in r["siguientes"]:
+        await publish_to_session(sig["codigo"], {
+            "type":    "llamado",
+            "turno":   sig["numero_turno"],
+            "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
+        })
+        await publish("turno.llamado", {
+            "evento":       "turno.llamado",
+            "codigo":       sig["codigo"],
+            "numero_turno": sig["numero_turno"],
+            "tipo_comida":  r["turno"]["tipo"],
+            "push_token":   sig["push_token"],
+            "turno_dia_id": r["turno"]["turno_dia_id"],
+            "timestamp":    _now(),
+        })
+    return {"status": "ok", "mensaje": r["mensaje"]}
 
 
 # ── WebSocket ────────────────────────────────────────────────────────────────

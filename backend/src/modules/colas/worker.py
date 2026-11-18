@@ -9,7 +9,6 @@ from .service import (
     active_service_payload,
     cancelar_inactivos,
     get_turno_dias_en_servicio,
-    get_turnos_a_notificar,
 )
 
 INTERVAL_SECONDS = 60

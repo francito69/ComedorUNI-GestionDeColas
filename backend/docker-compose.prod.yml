@@ -23,8 +23,9 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql
+      - ./migrations/002_menu_contrato.sql:/docker-entrypoint-initdb.d/002_menu_contrato.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -36,7 +37,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -49,7 +50,7 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?falta RABBITMQ_USER en .env.prod}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?falta RABBITMQ_PASS en .env.prod}
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -62,9 +63,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:  { condition: service_healthy }
-      redis:     { condition: service_healthy }
-      rabbitmq:  { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
     ports:
       - "8000:8000"
     environment:
@@ -84,6 +85,8 @@ services:
       DB_POOL_MAX: ${DB_POOL_MAX_PER_WORKER:-15}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      MENU_JWT_KEY: ${MENU_JWT_KEY:-}
+      MENU_JWT_ALGORITHM: ${MENU_JWT_ALGORITHM:-HS256}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:?falta RABBITMQ_USER en .env.prod}

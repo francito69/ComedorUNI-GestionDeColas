@@ -1,5 +1,6 @@
 [importlinter]
 root_package = backend
+include_external_packages = True
 
 [importlinter:contract:1]
 name = regla_dominio
@@ -8,6 +9,29 @@ source_modules =
     backend.src.modules.colas.domain
 forbidden_modules =
     backend.src.modules.colas.infraestructura
+    backend.src.modules.oferta.menu.adaptadores
+    fastapi
+    starlette
+    pydantic
+    uvicorn
+    psycopg2
+    redis
+    aio_pika
+
+[importlinter:contract:menu]
+name = dominio_menu_independiente_de_adaptadores
+type = forbidden
+source_modules =
+    backend.src.modules.oferta.menu.domain
+forbidden_modules =
+    backend.src.modules.oferta.menu.adaptadores
+    fastapi
+    starlette
+    pydantic
+    uvicorn
+    psycopg2
+    redis
+    aio_pika
 
 [importlinter:contract:2]
 name = fronteras_entre_modulos

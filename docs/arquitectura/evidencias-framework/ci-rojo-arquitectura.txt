@@ -1,0 +1,46 @@
+
+╔══╗─────────▶╔╗ ╔╗      ╔╗◀───┐
+╚╣╠╝◀─────┐  ╔╝╚╗║║────▶╔╝╚╗   │
+ ║║   ╔══╦══╦╩╗╔╝║║  ╔╦═╩╗╔╝╔═╦══╗
+ ║║╔══╣╔╗║╔╗║╔╣║ ║║ ╔╬╣╔╗║║ ║│║╔═╝
+╔╣╠╣║║║╚╝║╚╝║║║╚╗║╚═╝║║║║║╚╗║═╣║
+╚══╩╩╩╣╔═╩══╩╝╚═╝╚═══╩╩╝╚╩═╩╩═╩╝
+  └──▶║║                    ▲ 
+      ╚╝────────────────────┘
+
+
+---------
+Contracts
+---------
+
+Analyzed 123 files, 260 dependencies.
+-------------------------------------
+
+regla_dominio BROKEN
+dominio_menu_independiente_de_adaptadores BROKEN
+fronteras_entre_modulos KEPT (1 ignored import)
+shared_no_conoce_modulos KEPT
+
+Contracts: 2 kept, 2 broken.
+
+
+----------------
+Broken contracts
+----------------
+
+regla_dominio
+-------------
+
+backend.src.modules.colas.domain is not allowed to import fastapi:
+
+-   backend.src.modules.colas.domain.casos_uso -> fastapi (l.1)
+
+
+dominio_menu_independiente_de_adaptadores
+-----------------------------------------
+
+backend.src.modules.oferta.menu.domain is not allowed to import fastapi:
+
+-   backend.src.modules.oferta.menu.domain.consulta -> fastapi (l.1)
+
+

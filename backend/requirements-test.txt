@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8,<10
+jsonschema[format]>=4,<5
+import-linter>=2,<3
+PyYAML>=6,<7

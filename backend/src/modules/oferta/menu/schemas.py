@@ -4,7 +4,9 @@ from typing import Optional
 
 
 class PlatoInput(BaseModel):
+    plato_catalogo_id: Optional[int] = None
     nombre: str
+    es_refresco: bool = False
 
 
 class MenuComidaInput(BaseModel):
