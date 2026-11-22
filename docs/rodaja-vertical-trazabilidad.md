@@ -1,346 +1,149 @@
-# Rodaja Vertical: Trazabilidad y Código de Extremo a Extremo (End-to-End)
+﻿# Rodaja vertical: reserva de turno de extremo a extremo
 
-**Sistema:** ComedorUNI — Gestión de turnos con colas virtuales  
-**Equipo:** Grupo 4 — Arquitectura de Soluciones (SW708U)  
-**Transacción Crítica:** Solicitud y Asignación Atómica de Turno (`POST /queue/join`)  
-**Escenario de Calidad Principal:** Escenario 1 (Adecuación Funcional: Concurrencia masiva sin sobreasignación ni duplicados)  
-**Decisiones Arquitectónicas Relacionadas:** [ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md) y [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md)  
+- Sistema: ComedorUNI, Grupo 4 — SW708U.
+- Revisión contra el código: 22 de noviembre de 2026.
+- Operación: `POST /queue/join`.
+- Escenarios: integridad de capacidad y reserva única, definidos en [escenarios 1 y 2](escenarios.md).
+- Decisiones: [ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md) y [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md).
 
----
+Esta revisión describe el recorrido implementado en la rama actual. La existencia de código conectado y las pruebas por capa no equivalen a una ejecución móvil completa ni a la medición de 100 solicitudes concurrentes contra PostgreSQL.
 
-## 1. Matriz de Trazabilidad Arquitectónica
+## Matriz de trazabilidad
 
-Esta tabla mapea cada eslabón de la transacción de punta a punta, identificando la capa arquitectónica, el archivo exacto en el repositorio, la función responsable y su papel técnico en la ejecución de la rodaja vertical:
+| Paso | Capa | Archivo | Función y responsabilidad |
+| --- | --- | --- | --- |
+| 1 | Presentación | [home.tsx](../frontend/src/app/home.tsx) | `handleJoinQueue` envía `{sid, tipo}` a `/queue/join`, procesa errores y navega a `/ticket` cuando la respuesta es exitosa. |
+| 2 | Adaptador HTTP | [colas/router.py](../backend/src/modules/colas/router.py) | `join_queue` valida sesión, servicio habilitado y estudiante; obtiene el turno del día y traduce conflictos del dominio a HTTP 409. |
+| 3 | Sesión | [identidad/redis_store.py](../backend/src/modules/identidad/redis_store.py) | `get_session` lee `session:{sid}` en Redis y devuelve la sesión. Colas no usa JWT para esta operación. |
+| 4 | Composición | [colas/service.py](../backend/src/modules/colas/service.py) | `reservar_turno` construye `AsignarTurno(RepositorioTurnosPostgres(conn))`; `crear_turno` también delega en ese recorrido. |
+| 5 | Dominio | [domain/casos_uso.py](../backend/src/modules/colas/domain/casos_uso.py) | `AsignarTurno.reservar` comprueba reserva única y capacidad bajo bloqueo, calcula el siguiente número y devuelve `ReservaTurno`. |
+| 6 | Puerto | [domain/puertos.py](../backend/src/modules/colas/domain/puertos.py) | `RepositorioTurnos` define bloqueo, turno existente, disponibilidad, máximo histórico y guardado. |
+| 7 | Adaptador PostgreSQL | [adaptador_postgres.py](../backend/src/modules/colas/infraestructura/adaptador_postgres.py) | `RepositorioTurnosPostgres` bloquea la fila de `turno_dia`, realiza las consultas e inserta con una sola conexión; hace commit o rollback. |
+| 8 | Integridad relacional | [001_init.sql](../backend/migrations/001_init.sql) | Índices únicos de número por turno del día y de estudiante por turno del día para estados no cancelados. |
+| 9 | Publicación | [shared/rabbitmq.py](../backend/src/shared/rabbitmq.py) | El router espera `publish("turno.encolado", payload)` después de la reserva y de consultar posición. El cliente publica en el exchange `comedor`. |
+| 10 | Consumidor M5 | [seguimiento/consumer.py](../backend/src/modules/seguimiento/consumer.py) y [service.py](../backend/src/modules/seguimiento/service.py) | `_handle` consume `turno.encolado` en `m5.seguimiento`; `registrar_encolamiento` inserta en `historial_encolamiento`. |
+| 11 | Respuesta y ticket | [colas/schemas.py](../backend/src/modules/colas/schemas.py), [home.tsx](../frontend/src/app/home.tsx) y [ticket.tsx](../frontend/src/app/ticket.tsx) | El backend devuelve número, tipo, posición, raciones restantes y mensaje; la app guarda el resultado y abre el ticket. |
 
-| Paso | Capa Arquitectónica | Componente / Archivo | Función / Artefacto | Responsabilidad en la Rodaja |
-| :---: | :--- | :--- | :--- | :--- |
-| **1** | **Presentación (UI)** | `frontend/src/app/home.tsx` | `handleJoinQueue()` | Captura la interacción del estudiante, toma el `sid` almacenado y envía la solicitud HTTP `POST /queue/join`. |
-| **2** | **API & Transporte** | `backend/src/modules/queues/router.py` | `join_queue()` (`POST /join`) | Recibe la petición, coordina la validación de sesión, delega a dominio y publica eventos. |
-| **3** | **Sesión & Caché** | `backend/src/modules/auth/redis_store.py` | `get_session(sid)` | Valida en $O(1)$ la existencia del token `sid` en Redis y recupera los datos del estudiante sin golpear PostgreSQL. |
-| **4** | **Lógica de Dominio** | `backend/src/modules/queues/service.py` | `crear_turno()` / `raciones_usadas()` | Aplica reglas de negocio: valida raciones disponibles, unicidad de turno activo y calcula número FIFO. |
-| **5** | **Persistencia & ACID** | `backend/migrations/001_init.sql` + PostgreSQL | Transacción `FOR UPDATE` + Índices | Ejecuta bloqueo pesimista de fila en `turno_dia`, previene sobreventa y garantiza unicidad con `idx_turnos_activo`. |
-| **6** | **Mensajería Asíncrona**| `backend/src/shared/rabbitmq.py` | `publish("turno.encolado")` | Emite el evento a RabbitMQ de forma no bloqueante (*fire-and-forget*), permitiendo responder rápido al cliente. |
-| **7** | **Worker de Fondo** | `backend/src/modules/tracking/consumer.py` | `_handle()` / `registrar_encolamiento()`| Consumidor M5 que procesa el evento en segundo plano para auditoría, métricas e historial. |
-| **8** | **Retorno Cliente** | `frontend/src/app/ticket.tsx` | Pantalla de Ticket | El frontend recibe el `200 OK` con el número de turno asignado y navega a la vista de confirmación. |
+## Dependencias y frontera transaccional
 
----
+El [detalle C4 de Reserva](c4/img/Reserva.png) muestra el caso de uso, el puerto y sus dos adaptadores. En ejecución, el servicio selecciona PostgreSQL. [RepositorioTurnosMemoria](../backend/src/modules/colas/infraestructura/adaptador_memoria.py) es un sustituto de pruebas con `RLock`, sin persistencia PostgreSQL.
 
-## 2. Diagramas de la Rodaja Vertical
+El dominio depende del puerto. El adaptador PostgreSQL implementa ese contrato y utiliza `shared.db`; el dominio no conoce FastAPI, Redis, RabbitMQ ni la conexión SQL. Los [contratos de arquitectura](arquitectura/README.md) hacen cumplir esas restricciones. Otras consultas y cambios de estado todavía permanecen en `colas/service.py`: esta rodaja no acredita que todo el módulo ya tenga la misma separación.
 
-### 2.1. Vista Estructural: Diagrama Arquitectónico por Capas
-Muestra cómo la transacción de asignación de turnos atraviesa transversalmente desde la interfaz de usuario en el cliente móvil hasta los servicios de persistencia y el broker de mensajería asíncrona, respetando el estilo de monolito modular ([ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md)):
-
-![Diagrama Arquitectónico de la Rodaja Vertical](assets/img/diagrama-arquitectonico.drawio.png)
-
----
-
-### 2.2. Vista Dinámica: Diagrama de Secuencia End-to-End
-Detalla la cronología de mensajes y la separación entre la transacción síncrona con bloqueo pesimista en PostgreSQL ([ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md)) y el despacho de eventos desacoplado hacia RabbitMQ:
-
-![Diagrama de Secuencia End-to-End](assets/img/end-to-end-arqui.drawio.png)
-
----
-
-## 3. Código Fuente Integrado de la Rodaja Vertical (Capa por Capa)
-
-A continuación se recopila el código real extraído de cada archivo del repositorio que hace posible esta transacción completa:
-
-```
-[1. UI Móvil] ➔ [2. Router FastAPI] ➔ [3. Redis Store] ➔ [4. Service Python] ➔ [5. PostgreSQL ACID] ➔ [6. RabbitMQ Broker] ➔ [7. Consumer M5]
-```
-
----
-
-### Capa 1: Presentación / Cliente Móvil (React Native + Expo)
-**Archivo:** `frontend/src/app/home.tsx`  
-**Responsabilidad:** El estudiante pulsa *"Unirse a la cola"*, se emite la petición con el `sid` de sesión y si la respuesta es exitosa se redirige a `ticket.tsx`.
-
-```typescript
-// frontend/src/app/home.tsx (Líneas 95 - 126)
-
-  const handleJoinQueue = async () => {
-    if (!user) return;
-    if (!activeService?.tipo) {
-      Alert.alert("Cola", "No hay un turno activo en este horario");
-      return;
-    }
-    setJoiningQueue(true);
-    try {
-      const res = await fetch(`${API_URL}/queue/join`, {
-        method: "POST",
-        headers: NGROK_HEADERS,
-        body: JSON.stringify({ sid: user.sid, tipo: activeService.tipo }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setQueue({
-          numero_turno: data.numero_turno,
-          tipo: data.tipo,
-          posicion: data.posicion,
-          estado: "ESPERANDO",
-          raciones_restantes: data.raciones_restantes,
-        });
-        router.push("/ticket");
-      } else {
-        Alert.alert("Cola", data.detail || "No se pudo unirse a la cola");
-      }
-    } catch {
-      Alert.alert("Error", "No se pudo conectar al servidor");
-    } finally {
-      setJoiningQueue(false);
-    }
-  };
+```mermaid
+sequenceDiagram
+    participant App as App móvil
+    participant HTTP as Router de Colas
+    participant Redis as Redis sesión
+    participant Caso as AsignarTurno
+    participant Repo as RepositorioTurnosPostgres
+    participant PG as PostgreSQL
+    participant MQ as RabbitMQ
+    participant M5 as Seguimiento M5
+    App->>HTTP: POST /queue/join {sid, tipo}
+    HTTP->>Redis: get_session(sid)
+    Redis-->>HTTP: Sesión o ausencia
+    HTTP->>PG: Consultar servicio, estudiante y turno del día
+    Note over HTTP,PG: Estas precondiciones ocurren antes del bloqueo de reserva
+    HTTP->>Caso: reservar_turno → reservar
+    Caso->>Repo: bloquear(turno_dia_id)
+    Repo->>PG: SELECT turno_dia FOR UPDATE
+    Caso->>Repo: tiene_turno(estudiante, turno_dia)
+    Repo->>PG: Buscar turno no cancelado
+    alt Ya tiene turno
+        Caso-->>Repo: TurnoDuplicado al salir del contexto
+        Repo->>PG: ROLLBACK
+        Caso-->>HTTP: TurnoDuplicado
+        HTTP-->>App: 409 sin publicar
+    else No tiene turno
+        Caso->>Repo: obtener_disponibilidad
+        Repo->>PG: Capacidad efectiva y COUNT no cancelados
+        alt Capacidad agotada
+            Caso-->>Repo: RacionesAgotadas al salir del contexto
+            Repo->>PG: ROLLBACK
+            Caso-->>HTTP: RacionesAgotadas
+            HTTP-->>App: 409 sin publicar
+        else Queda capacidad
+            Caso->>Repo: obtener_ultimo_numero; guardar(max + 1)
+            Repo->>PG: MAX histórico e INSERT
+            Repo->>PG: COMMIT
+            Caso-->>HTTP: ReservaTurno
+            HTTP->>PG: Consultar posición
+            HTTP->>MQ: await publish(turno.encolado)
+            Note over HTTP,MQ: Un fallo de publicación se registra; no revierte la reserva
+            HTTP-->>App: 200 con datos de reserva
+            App->>App: Guardar resultado y abrir ticket
+            MQ-->>M5: Entrega cuando el mensaje esté disponible
+            M5->>PG: INSERT historial_encolamiento
+        end
+    end
 ```
 
----
+La entrega a M5 puede ocurrir antes o después de que el cliente reciba HTTP 200; el router no espera a que M5 persista. El diagrama coloca ese tramo al final para separarlo de la transacción de reserva, sin establecer un orden de finalización garantizado entre ambos.
 
-### Capa 2: Exposición API & Controlador (FastAPI Router)
-**Archivo:** `backend/src/modules/queues/router.py`  
-**Responsabilidad:** Expone el endpoint HTTP `POST /queue/join`. Orquesta la validación de sesión con Redis, comprueba cupos con el servicio de dominio, inserta el turno, despacha el evento asíncrono y responde con `JoinQueueResponse`.
+## Reglas implementadas en la reserva
+
+El siguiente fragmento corresponde a `AsignarTurno.reservar`; los enlaces a archivos son la fuente vigente y evitan depender de números de línea o extractos antiguos:
 
 ```python
-# backend/src/modules/queues/router.py (Líneas 40-44, 85-135)
-
-def _require_session(sid: str) -> dict:
-    session = get_session(sid)
-    if not session:
-        raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
-    return session
-
-
-@router.post("/join", response_model=JoinQueueResponse)
-async def join_queue(data: JoinQueueRequest = Body(...)):
-    # 1. Validación de sesión rápida en Redis
-    session  = _require_session(data.sid)
-    codigo   = session["codigo"]
-
-    # 2. Comprobación del servicio activo para el tipo solicitado
-    turno_dia = get_turno_dia_activo_por_tipo(data.tipo)
-    if not turno_dia:
-        raise HTTPException(status_code=400, detail=f"No hay turno '{data.tipo}' activo en este horario")
-
-    estudiante_id = get_estudiante_id(codigo)
-    if not estudiante_id:
-        raise HTTPException(status_code=404, detail="Estudiante no registrado en la base de datos")
-
-    turno_dia_id = get_turno_dia_id(turno_dia["config_id"])
-    if not turno_dia_id:
-        raise HTTPException(status_code=503, detail="El turno de hoy aún no fue habilitado por el administrador")
-
-    # 3. Validación de unicidad de turno activo
-    existente = turno_existente(estudiante_id, turno_dia_id)
-    if existente:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Ya tienes el turno #{existente['numero_turno']} ({existente['estado']})"
-        )
-
-    # 4. Verificación de capacidad de raciones
-    restantes = turno_dia["raciones_max"] - raciones_usadas(turno_dia_id)
-    if restantes <= 0:
-        raise HTTPException(status_code=400, detail="Se agotaron las raciones para este turno")
-
-    # 5. Creación atómica del turno con bloqueo pesimista en PostgreSQL
-    numero = crear_turno(estudiante_id, turno_dia_id)
-    posicion = posicion_en_cola(turno_dia_id, numero)
-
-    # 6. Despacho asíncrono de evento a RabbitMQ (Desacoplado)
-    await publish("turno.encolado", {
-        "evento":        "turno.encolado",
-        "codigo":        codigo,
-        "estudiante_id": estudiante_id,
-        "turno_dia_id":  turno_dia_id,
-        "numero_turno":  numero,
-        "tipo_comida":   turno_dia["tipo"],
-        "timestamp":     _now(),
-    })
-
-    # 7. Respuesta inmediata HTTP 200 al estudiante
-    return JoinQueueResponse(
-        numero_turno=numero,
-        tipo=turno_dia["tipo"],
-        posicion=posicion,
-        raciones_restantes=restantes - 1,
-        mensaje=f"Eres el número {numero} en la cola de {turno_dia['tipo'].lower()}",
-    )
+def reservar(self, estudiante_id: int, turno_dia_id: int) -> ReservaTurno:
+    with self.repositorio.bloquear(turno_dia_id):
+        if self.repositorio.tiene_turno(estudiante_id, turno_dia_id):
+            raise TurnoDuplicado("Ya tienes un turno no cancelado para este servicio")
+        maximas, usadas = self.repositorio.obtener_disponibilidad(turno_dia_id)
+        if usadas >= maximas:
+            raise RacionesAgotadas("Se agotaron las raciones para este turno")
+        ultimo = self.repositorio.obtener_ultimo_numero(turno_dia_id)
+        numero = self.repositorio.guardar(estudiante_id, turno_dia_id, ultimo + 1)
+        return ReservaTurno(numero, maximas - usadas - 1)
 ```
 
----
+La capacidad efectiva se obtiene con `COALESCE(td.raciones_max, tc.raciones_max)`. Todos los estados distintos de `CANCELADO` consumen ración, incluido `ATENDIDO`. La misma condición define la reserva única del estudiante por turno del día. El siguiente número usa el máximo histórico, incluidos cancelados: cancelar permite volver a reservar sin reutilizar números anteriores.
 
-### Capa 3: Sesiones y Caché en Memoria (Redis Store)
-**Archivo:** `backend/src/modules/auth/redis_store.py`  
-**Responsabilidad:** Almacena y recupera el estado de la sesión (`sid`) en memoria con complejidad $O(1)$, evitando consultas lentas a disco en cada verificación de autenticación.
+El contexto de bloqueo confirma al terminar correctamente. Ante excepciones hace rollback; cierra la conexión si la creó y deja abierta una conexión externa. En ambos casos, la transacción de reserva termina antes de la publicación. Los índices de la migración actúan como protección adicional y deben estar aplicados en la base usada.
 
-```python
-# backend/src/modules/auth/redis_store.py (Líneas 11-19, 78-80)
+La capacidad queda protegida frente a reservas que sigan este bloqueo. Modificaciones externas de capacidad, cancelaciones y escrituras que no respeten el protocolo requieren su propia revisión; no se extiende automáticamente la garantía a cualquier escritor SQL.
 
-def get_redis() -> redis.Redis:
-    global _client
-    if _client is None:
-        _client = redis.Redis(
-            host=os.getenv("REDIS_HOST", "localhost"),
-            port=int(os.getenv("REDIS_PORT", "6379")),
-            decode_responses=True,
-        )
-    return _client
+## Respuestas y efectos observables
 
+| Condición | Respuesta del endpoint | Reserva y evento |
+| --- | --- | --- |
+| Sesión ausente o expirada | HTTP 401 | No se intenta reservar ni publicar. |
+| Servicio no activo en el horario | HTTP 400 | No se intenta reservar ni publicar. |
+| Estudiante no registrado | HTTP 404 | No se intenta reservar ni publicar. |
+| Turno del día no habilitado | HTTP 503 | No se intenta reservar ni publicar. |
+| Estudiante con turno no cancelado | HTTP 409 por `TurnoDuplicado` | Rollback, sin inserción ni publicación. |
+| Sin raciones | HTTP 409 por `RacionesAgotadas` | Rollback, sin inserción ni publicación. |
+| Reserva válida y consulta posterior correcta | HTTP 200 tras esperar el intento de publicación | Reserva confirmada; M5 depende de la entrega del evento. |
 
-def get_session(sid: str) -> dict | None:
-    raw = get_redis().get(f"session:{sid}")
-    return json.loads(raw) if raw else None
-```
+Las filas de precondiciones describen el código; no se presentan como pruebas automatizadas específicas ya ejecutadas. FastAPI también valida el cuerpo antes de entrar al recorrido.
 
----
+## Mensajería y límites de fiabilidad
 
-### Capa 4: Dominio y Concurrencia (Python Service)
-**Archivo:** `backend/src/modules/queues/service.py`  
-**Responsabilidad:** Implementa la transacción atómica de asignación de turnos. Ejecuta `SELECT ... FOR UPDATE` sobre la fila del bloque horario (`turno_dia`) para serializar el cálculo del correlativo `numero_turno`, cumpliendo la decisión arquitectónica [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md).
+El router usa `await publish`, por lo que espera al intento de conexión y publicación antes de responder. El consumo de M5 sí está desacoplado. No se ha medido la latencia de este tramo; no corresponde afirmar que la respuesta tarda milisegundos ni que RabbitMQ no afecta su tiempo.
 
-```python
-# backend/src/modules/queues/service.py (Líneas 255 - 291)
+`shared/rabbitmq.py` declara el exchange durable y el mensaje como persistente. Eso no es una tabla de salida transaccional: un fallo entre commit y publicación puede dejar la reserva confirmada sin evento. El publicador captura el error y lo imprime, sin reintento ni persistencia local para recuperar esa publicación. Los reintentos de arranque de consumidores no resuelven esa pérdida.
 
-def crear_turno(estudiante_id: int, turno_dia_id: int, conn=None) -> int:
-    """Calcula y crea el siguiente turno dentro de una transacción mutex sobre turno_dia."""
-    _conn = conn or get_db_conn()
-    try:
-        with _conn.cursor() as cur:
-            # 1. Bloqueo pesimista a nivel de fila (ADR-003)
-            cur.execute(
-                "SELECT id FROM turno_dia WHERE id = %s FOR UPDATE",
-                (turno_dia_id,),
-            )
-            if cur.fetchone() is None:
-                raise ValueError(f"turno_dia_id {turno_dia_id} no existe")
+La consulta de posición también ocurre después del commit. Si falla, la reserva puede existir aunque el cliente no reciba el resultado esperado. No se implementa una clave de idempotencia que reproduzca automáticamente la respuesta original.
 
-            # 2. Conteo de turnos válidos activos para calcular el siguiente número correlativo
-            cur.execute(
-                """
-                SELECT COUNT(*) + 1
-                FROM turnos
-                WHERE turno_dia_id = %s
-                  AND estado NOT IN ('CANCELADO', 'ATENDIDO')
-                """,
-                (turno_dia_id,),
-            )
-            numero_generado = cur.fetchone()[0]
+M5 inserta con `ON CONFLICT DO NOTHING` y commit en una conexión independiente. Su consumidor captura errores dentro de `message.process()` sin volver a lanzarlos; no se debe afirmar recuperación garantizada del procesamiento fallido. Una inserción duplicada puede quedar ignorada por las restricciones de la tabla, pero eso no equivale a una garantía integral de entrega exactamente una vez.
 
-            # 3. Inserción del nuevo turno dentro de la misma transacción
-            cur.execute(
-                """
-                INSERT INTO turnos (estudiante_id, turno_dia_id, numero_turno)
-                VALUES (%s, %s, %s) RETURNING numero_turno
-                """,
-                (estudiante_id, turno_dia_id, numero_generado),
-            )
-            numero = cur.fetchone()[0]
-        _conn.commit()
-        return numero
-    finally:
-        if conn is None:
-            _conn.close()
-```
+Los cambios posteriores del ticket emplean el [bus WebSocket](../backend/src/shared/ws_bus.py) sobre Redis Pub/Sub. El evento `turno.encolado` de RabbitMQ corresponde a Seguimiento y no sustituye ese recorrido. Tampoco debe confundirse con `MenuConsultado`, que se entrega en memoria en otro caso de uso.
 
----
+## Evidencia de verificación
 
-### Capa 5: Persistencia Relacional y Restricciones de Integridad (PostgreSQL DDL)
-**Archivo:** `backend/migrations/001_init.sql`  
-**Responsabilidad:** Define el esquema relacional y las restricciones de unicidad que actúan como salvaguarda a nivel de base de datos para impedir que un estudiante obtenga doble turno activo o que se repita un número de turno en el día.
+| Evidencia | Qué comprueba | Límite |
+| --- | --- | --- |
+| [test_asignar_turno.py](../backend/tests/test_asignar_turno.py) | Última ración, rechazo sin insertar, cancelación, numeración histórica, bloques independientes, duplicados por estado y concurrencia en memoria. | No ejecuta SQL ni HTTP concurrente. |
+| [test_reserva_postgres.py](../backend/tests/test_reserva_postgres.py) | Orden de bloqueo, búsqueda de duplicados, capacidad, numeración, inserción, commit y rollback. | Conexión simulada. |
+| [test_reserva_endpoint.py](../backend/tests/test_reserva_endpoint.py) | HTTP 409 ante agotamiento o duplicado y ausencia de publicación. | Router real con reserva, sesión y consultas simuladas; no verifica el éxito completo. |
+| [test_reserva_postgres_integracion.py](../backend/tests/test_reserva_postgres_integracion.py) | Casos preparados de capacidad y mismo estudiante con conexiones PostgreSQL concurrentes. | Pendientes de ejecución con `TEST_POSTGRES_DSN` en base exclusiva de pruebas. |
+| [Contratos de import-linter](../.importlinter) | Dominio sin frameworks, adaptadores ni `shared`; fronteras entre módulos. | Análisis de dependencias; no prueba comportamiento ni rendimiento. |
 
-```sql
--- backend/migrations/001_init.sql (Extracto de tabla turnos e índices)
+La validación local previa de esta rama terminó con 67 pruebas aprobadas, dos omitidas y cuatro contratos cumplidos. Las omitidas requieren PostgreSQL real. Consultar [README](../README.md) e [instrucciones de arquitectura](arquitectura/README.md) para reproducir las comprobaciones; ese resultado no acredita CI remota.
 
-CREATE TABLE IF NOT EXISTS turnos (
-    id              SERIAL      PRIMARY KEY,
-    estudiante_id   INTEGER     NOT NULL REFERENCES estudiantes(id),
-    turno_dia_id    INTEGER     NOT NULL REFERENCES turno_dia(id),
-    numero_turno    INTEGER     NOT NULL,
-    estado          VARCHAR(20) NOT NULL DEFAULT 'ESPERANDO',
-    ingresado_at    TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    llamado_at      TIMESTAMP,
-    confirmado_at   TIMESTAMP,
-    cancelado_at    TIMESTAMP,
-    ultimo_ping     TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CHECK (estado IN ('ESPERANDO', 'LLAMADO', 'ATENDIDO', 'CANCELADO'))
-);
+Quedan pendientes la ejecución completa con app móvil, PostgreSQL, Redis, RabbitMQ y M5; las pruebas de integración PostgreSQL; la carga HTTP de los escenarios; y las pruebas de fallo de mensajería. Tampoco se acredita un arranque completo desde copia limpia sin esos servicios y credenciales.
 
--- Evita números de turno repetidos para el mismo servicio del día
-CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_numero_turno_unico
-ON turnos (turno_dia_id, numero_turno);
+## Diagramas anteriores
 
--- Regla de Negocio: Solo 1 turno activo por estudiante por día (Escenario 2 de Calidad)
-CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_activo
-ON turnos (estudiante_id, turno_dia_id)
-WHERE estado != 'CANCELADO';
-```
-
----
-
-### Capa 6: Broker de Mensajería Asíncrona (RabbitMQ Client)
-**Archivo:** `backend/src/shared/rabbitmq.py`  
-**Responsabilidad:** Conecta con RabbitMQ usando AMQP (`aio_pika`). Declara el exchange de tipo `TOPIC` y publica el mensaje con persistencia de entrega (`DeliveryMode.PERSISTENT`) sin bloquear el hilo principal de la API.
-
-```python
-# backend/src/shared/rabbitmq.py (Líneas 26 - 41)
-
-async def publish(routing_key: str, payload: dict) -> None:
-    try:
-        conn     = await aio_pika.connect_robust(RABBITMQ_URL)
-        channel  = await conn.channel()
-        exchange = await channel.declare_exchange(EXCHANGE_NAME, ExchangeType.TOPIC, durable=True)
-        await exchange.publish(
-            Message(
-                body=json.dumps(payload).encode(),
-                delivery_mode=DeliveryMode.PERSISTENT,
-            ),
-            routing_key=routing_key,
-        )
-        await conn.close()
-    except Exception as e:
-        print(f"[RabbitMQ] Error publicando '{routing_key}': {e}")
-```
-
----
-
-### Capa 7: Consumidor Asíncrono de Fondo (Worker M5 — Tracking)
-**Archivo:** `backend/src/modules/tracking/consumer.py`  
-**Responsabilidad:** Tarea en segundo plano suscrita a la cola `m5.seguimiento` de RabbitMQ. Recibe el evento `"turno.encolado"` de manera desacoplada y persiste el registro en las tablas de auditoría/seguimiento sin degradar el tiempo de respuesta del estudiante.
-
-```python
-# backend/src/modules/tracking/consumer.py (Líneas 12 - 36)
-
-QUEUE_NAME   = "m5.seguimiento"
-ROUTING_KEYS = ["turno.atendido", "turno.encolado"]
-
-async def _handle(message: aio_pika.IncomingMessage) -> None:
-    async with message.process():
-        try:
-            payload      = json.loads(message.body)
-            evento       = payload.get("evento")
-            est_id       = payload.get("estudiante_id")
-            td_id        = payload.get("turno_dia_id")
-            numero_turno = payload.get("numero_turno")
-            tipo_comida  = payload.get("tipo_comida", "")
-
-            if not all([est_id, td_id, numero_turno]):
-                return
-
-            if evento == "turno.encolado":
-                registrar_encolamiento(est_id, td_id, numero_turno, tipo_comida)
-                print(f"[M5] Encolamiento registrado — turno #{numero_turno} ({tipo_comida})")
-
-        except Exception as e:
-            print(f"[M5] Error procesando mensaje: {e}")
-```
-
----
-
-## 4. Justificación de Diseño y Cumplimiento Arquitectónico
-
-1. **Cumplimiento del [ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md) (Monolito Modular):**
-   * El código no es un monolito espagueti ni una constelación de microservicios inmanejables para un equipo pequeño.
-   * `queue.router` maneja únicamente HTTP y orquestación; `queue.service` encapsula el dominio; `redis_store` resuelve sesiones; y `rabbitmq.py` es una utilidad compartida.
-2. **Cumplimiento del [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md) (Control de Concurrencia):**
-   * `crear_turno()` utiliza `SELECT ... FOR UPDATE` sobre la fila del bloque en `turno_dia`. Esto garantiza que si 100 estudiantes compiten por el último cupo (Escenario 1 de Calidad), las solicitudes se serializan limpiamente en la base de datos, evitando que se superen las raciones máximas o se asignen números idénticos.
-3. **Desacoplamiento Síncrono vs. Asíncrono:**
-   * La respuesta al estudiante es síncrona y ultra rápida porque la asignación de cupo ocurre en milisegundos en la base de datos.
-   * Tareas no críticas (auditoría M5 y notificaciones push M4) se envían a RabbitMQ como eventos asíncronos (*fire-and-forget*), evitando demoras innecesarias al usuario final.
+Los dibujos [estructural](assets/img/diagrama-arquitectonico.drawio.png) y [de secuencia](assets/img/end-to-end-arqui.drawio.png), con sus fuentes en [assets/diagrams](assets/diagrams), se conservan como antecedentes. Pueden reflejar nombres o lógica anteriores y no se usan como evidencia del flujo actual. La secuencia vigente es la de este documento y el detalle estructural vigente es [C4 Reserva](c4/img/Reserva.png).
