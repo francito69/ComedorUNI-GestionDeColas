@@ -35,4 +35,4 @@ Se validó el DSL con Structurizr y se renderizaron las vistas con PlantUML. La 
 
 Las imágenes `*-dark.png` y `*-dark-key.png` son exportaciones previas, conservadas como antecedentes. Las figuras vigentes son las enlazadas arriba. `Contexto-dark-key.png` contiene una leyenda gráfica y no sustituye a Contexto.
 
-Para el informe debe usarse `img/Contexto.png`, generado desde el DSL, y los detalles de componentes que correspondan. La inserción en el informe sigue pendiente porque ese documento no está disponible en el repositorio.
+Para el informe debe usarse `img/Contexto.png`, generado desde el DSL, y los detalles de componentes que correspondan. El PDF original se encontró fuera del repositorio y se revisó en [revisión del informe](../informe/revision-entrega-1.md). Falta insertar las figuras en la fuente editable y exportar la nueva edición.

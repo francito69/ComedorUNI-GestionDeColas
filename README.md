@@ -1,108 +1,112 @@
 # ComedorUNI
 
-Sistema de gestión de turnos del comedor universitario. Permite reservar raciones por servicio, consultar la cola, confirmar asistencia, cancelar turnos y recibir cambios de estado por WebSocket y notificaciones push.
+Sistema de turnos del comedor universitario: reserva de raciones, consulta de cola, confirmación, cancelación y notificaciones. Backend FastAPI, PostgreSQL, Redis, RabbitMQ y app React Native/Expo.
 
-## Código y documentación actuales
+## Código y documentación
 
 | Ruta | Contenido |
 | --- | --- |
-| [backend](backend) | API FastAPI, dominio, adaptadores, migraciones y tareas de fondo. |
-| [frontend/src](frontend/src) | Aplicación React Native con Expo; aquí están `package.json`, `app.json` y `.env`. |
-| [Arquitectura y verificación](docs/arquitectura/README.md) | Contratos de import-linter, instrucciones de pruebas y evidencias de CI históricas. |
-| [Modelo C4](docs/c4/README.md) | Fuente DSL, imágenes actuales y regeneración. |
-| [Decisiones de arquitectura](docs/adr) | ADR de configuración, estilo modular y concurrencia. |
-| [Escenarios de calidad](docs/escenarios.md) | Criterios de aceptación, evidencia disponible y mediciones pendientes. |
-| [Reglas de negocio](docs/reglas-de-negocio.md) | Comportamiento implementado y cobertura de pruebas. |
-| [Rodaja vertical](docs/rodaja-vertical-trazabilidad.md) | Recorrido de `POST /queue/join` desde la app hasta persistencia y Seguimiento. |
-| [Contrato de Menú](docs/api/openapi.yaml) | API contractual `/v1/menu`; es distinta de las rutas de Colas. |
-| [historico](historico) | Documentación académica numerada y versiones previas. |
-| [Recursos históricos](historico/resources) | Recursos visuales del material anterior. |
+| [backend](backend) | API, dominio, adaptadores, migraciones, consumidores y pruebas. |
+| [frontend/src](frontend/src) | Proyecto Expo: package.json, app.json y configuración de la app. |
+| [compose.yaml](compose.yaml) y [Dockerfile](Dockerfile) | Arranque completo desde la raíz e imagen de varias etapas sin privilegios. |
+| [Arquitectura](docs/arquitectura/README.md) | Contratos, comandos de pruebas y evidencias. |
+| [C4](docs/c4/README.md) | Modelo DSL, figuras actuales y regeneración. |
+| [ADR](docs/adr) | Configuración, monolito modular y reserva transaccional. |
+| [Escenarios](docs/escenarios.md) | Criterios de aceptación y límites de la evidencia. |
+| [Reglas](docs/reglas-de-negocio.md) | Regla, función y prueba o ausencia de cobertura. |
+| [Rodaja vertical](docs/rodaja-vertical-trazabilidad.md) | Reserva desde HTTP hasta PostgreSQL y Seguimiento. |
+| [Resiliencia](docs/resiliencia.md) | Timeout, reintentos, circuit breakers y experimento del equipo. |
+| [Revisión del informe](docs/informe/revision-entrega-1.md) | Correcciones por página y tabla histórica de commits reproducible. |
+| [Contrato de Menú](docs/api/openapi.yaml) | `/v1/menu`, separado de las rutas de Colas. |
+| [historico](historico) y [recursos históricos](historico/resources) | Capítulos académicos y versiones anteriores. |
 
-El backend usa PostgreSQL para persistencia, Redis para sesiones y Pub/Sub, RabbitMQ para eventos de turnos y Expo Push para notificaciones. Workers y consumidores corren como tareas del mismo proceso de la API. La consulta contractual de Menú utiliza además un evento en memoria; no se debe confundir con el flujo RabbitMQ.
+## Arranque con contenedores
 
-## Desarrollo local
-
-Los bloques siguientes usan PowerShell. Cada sección indica desde qué carpeta ejecutar los comandos; no es necesario activar el entorno virtual si se invoca su ejecutable directamente.
-
-### Requisitos
-
-- Git y Python 3.11 o 3.12. La CI declara Python 3.11 y el Dockerfile usa 3.12; no se presupone compatibilidad del stack biométrico con toda versión posterior de Python.
-- Node.js compatible con Expo SDK 54. Como referencia, la [tabla oficial de Expo](https://docs.expo.dev/versions/v56.0.0/) indica Node 20.19.x como mínimo para SDK 54.
-- Docker Engine o Docker Desktop iniciado, con `docker compose` disponible.
-- Para compilar Android: JDK, Android SDK y un dispositivo o emulador configurados. El frontend incluye módulos nativos y la configuración de `app.json` referencia `google-services.json`; configurar ese archivo con el proyecto Firebase correspondiente para el build Android.
-
-### 1. Infraestructura
-
-Desde la raíz del repositorio:
+Requisitos: Git y Docker Engine/Desktop con Compose disponible e iniciado. Desde la raíz de un clon:
 
 ```powershell
-docker compose -f backend/docker-compose.yml config --quiet
-docker compose -f backend/docker-compose.yml up -d
-docker compose -f backend/docker-compose.yml ps
-docker compose -f backend/docker-compose.yml exec -T postgres pg_isready -U postgres -d comedor_uni
-docker compose -f backend/docker-compose.yml exec -T redis redis-cli ping
-docker compose -f backend/docker-compose.yml exec -T rabbitmq rabbitmq-diagnostics -q ping
+docker compose config --quiet
+docker compose up --build --detach --wait --wait-timeout 300
+docker compose ps
+Invoke-RestMethod http://localhost:8000/ping
+Invoke-RestMethod http://localhost:8000/health
 ```
 
-[backend/docker-compose.yml](backend/docker-compose.yml) inicia solo infraestructura, sin levantar la API:
+No se necesita `.env` para el arranque de desarrollo: `compose.yaml` tiene valores predeterminados. El [ejemplo de raíz](.env.example) permite cambiar puertos y configuración si se copia a `.env`; ese archivo real se mantiene fuera de Git. Es distinto de `frontend/src/.env`.
 
-| Servicio | Dirección desde la máquina anfitriona | Configuración de desarrollo |
+| Servicio | Acceso predeterminado desde el anfitrión | Desarrollo |
 | --- | --- | --- |
-| PostgreSQL 15 | `localhost:5433` | Base `comedor_uni`, usuario y contraseña `postgres`. |
-| Redis 7 | `localhost:6379` | Sin contraseña en este Compose local. |
-| RabbitMQ 3 | `localhost:5672` | Usuario y contraseña `guest`. |
-| Administración de RabbitMQ | `http://localhost:15672` | Las mismas credenciales locales. |
+| API | `http://localhost:8000` | Swagger en `/docs`. |
+| PostgreSQL 15 | `localhost:5433` | Base `comedor_uni`, usuario `postgres`, contraseña `dev`. |
+| Redis 7 | `localhost:6379` | Sin contraseña en este Compose. |
+| RabbitMQ 3 | `localhost:5672` | Usuario y contraseña `dev`. |
+| UI de RabbitMQ | `http://localhost:15672` | Las mismas credenciales de desarrollo. |
 
-Las migraciones [001_init.sql](backend/migrations/001_init.sql) y [002_menu_contrato.sql](backend/migrations/002_menu_contrato.sql) se montan en el directorio de inicialización de PostgreSQL. Se ejecutan al crear un volumen de datos vacío. Un volumen existente no aplica automáticamente cambios de estos archivos; no volver a ejecutar `001_init.sql` a ciegas, porque incluye datos iniciales. Revisar y aplicar las migraciones faltantes según el estado de esa base, sin borrar datos para resolverlo.
+Los valores son para desarrollo. El Dockerfile de raíz construye las dependencias en una etapa y ejecuta como usuario sin privilegios en la imagen final. No se utiliza `backend/Dockerfile`, que fue retirado.
 
-### 2. Backend
-
-Desde la raíz, crear un entorno dedicado con Python 3.11 (si se dispone del lanzador de Windows):
+El Compose incluye healthchecks y espera las dependencias antes del backend. `/ping` indica que la API responde; `/health` informa del circuito RabbitMQ y sus pendientes, sin comprobar integralmente todas las dependencias. Para diagnósticos:
 
 ```powershell
+docker compose logs --tail 100 backend
+docker compose exec -T postgres pg_isready -U postgres -d comedor_uni
+docker compose exec -T redis redis-cli ping
+docker compose exec -T rabbitmq rabbitmq-diagnostics -q check_port_connectivity
+```
+
+Para detener sin eliminar datos persistidos:
+
+```powershell
+docker compose down
+```
+
+Las migraciones [001_init.sql](backend/migrations/001_init.sql) y [002_menu_contrato.sql](backend/migrations/002_menu_contrato.sql) se montan en el directorio de inicialización de PostgreSQL. Se ejecutan al crear un volumen vacío. Un volumen existente no aplica cambios automáticamente; revisar sus migraciones sin borrar datos ni volver a ejecutar los datos iniciales de 001 a ciegas.
+
+La imagen no contiene la app móvil. Las reservas requieren estudiante registrado, sesión `sid` en Redis y servicio abierto en su horario. `ensure_turno_dia_hoy` habilita las instancias diarias; el login institucional y la biometría requieren sus datos y servicios.
+
+`/v1/menu` usa JWT y limitación Redis, mientras Colas usa `sid`. Para utilizar el contrato de Menú, definir `MENU_JWT_KEY` en la configuración Compose; se pasa al backend junto con `MENU_JWT_ALGORITHM` (HS256 por defecto). La clave debe coincidir con el emisor; esta API no emite JWT.
+
+### Variante de producción
+
+[backend/docker-compose.prod.yml](backend/docker-compose.prod.yml) utiliza el mismo Dockerfile de raíz, pide credenciales explícitas y permite varios procesos mediante `WEB_CONCURRENCY`. Preparar `backend/.env.prod` desde [su ejemplo](backend/.env.prod.example), reemplazar sus valores y añadir `MENU_JWT_KEY` si se usará Menú:
+
+```powershell
+docker compose --env-file backend/.env.prod -f backend/docker-compose.prod.yml config --quiet
+docker compose --env-file backend/.env.prod -f backend/docker-compose.prod.yml up -d --build
+```
+
+Esta variante y el Compose de desarrollo publican la API en 8000 por defecto: usar uno a la vez o configurar puertos diferentes. Tienen proyectos y volúmenes separados. El nombre `prod` no acredita que estén resueltas las auditorías de seguridad ni el CORS permisivo.
+
+## Desarrollo nativo del backend
+
+Los bloques usan PowerShell y parten de la raíz. Se necesita Python 3.11 o 3.12 para la app completa; CI usa 3.11 y Docker 3.12. La validación local de pruebas con Python 3.14 no acredita compatibilidad del stack biométrico completo con esa versión.
+
+Se puede levantar únicamente la infraestructura, manteniendo libre el puerto de la API:
+
+```powershell
+docker compose up --detach --wait postgres redis rabbitmq
 py -3.11 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
-```
-
-El arranque completo requiere las dependencias biométricas de `requirements.txt`, incluidas DeepFace y TensorFlow a través de sus dependencias. `requirements-ci.txt` sirve para pruebas, pero no sustituye esa instalación.
-
-En la misma terminal, configurar la conexión con la infraestructura local:
-
-```powershell
 $env:DB_HOST = 'localhost'
 $env:DB_PORT = '5433'
 $env:DB_NAME = 'comedor_uni'
 $env:DB_USER = 'postgres'
-$env:DB_PASSWORD = 'postgres'
+$env:DB_PASSWORD = 'dev'
 $env:REDIS_HOST = 'localhost'
 $env:REDIS_PORT = '6379'
 $env:RABBITMQ_HOST = 'localhost'
 $env:RABBITMQ_PORT = '5672'
-$env:RABBITMQ_USER = 'guest'
-$env:RABBITMQ_PASS = 'guest'
+$env:RABBITMQ_USER = 'dev'
+$env:RABBITMQ_PASS = 'dev'
 $env:WORKERS = '1'
 Set-Location backend
 ../.venv/Scripts/python.exe run.py
 ```
 
-El puerto de PostgreSQL debe ser **5433** desde el anfitrión: `shared/db.py` usa 5432 por defecto, que corresponde al puerto interno del contenedor. `run.py` se ejecuta desde `backend` para resolver `src.main:app`.
+Ajustar credenciales y puertos si se cambiaron en Compose. El puerto de PostgreSQL desde el anfitrión es 5433; dentro de Compose es 5432. `run.py` se ejecuta desde `backend` para resolver `src.main:app`. `requirements-ci.txt` no sustituye las dependencias biométricas de `requirements.txt`.
 
-La API escucha en `http://localhost:8000`, con documentación en `http://localhost:8000/docs`. En otra terminal:
+## Frontend
 
-```powershell
-Invoke-RestMethod http://localhost:8000/ping
-Invoke-RestMethod http://localhost:8000/queue/active-service
-```
-
-`/ping` comprueba la respuesta HTTP de la API; no certifica por sí solo el estado de PostgreSQL, Redis o RabbitMQ. Revisar también los diagnósticos anteriores y los logs de arranque de los consumidores y del listener WebSocket.
-
-Las reservas requieren un estudiante registrado, un `sid` válido en Redis y un servicio habilitado dentro de su horario. La migración incluye el tipo `PRUEBA`; `ensure_turno_dia_hoy` crea instancias diarias al arrancar. El login institucional y la comparación facial requieren sus datos y servicios reales: no se obtiene una sesión con solo ejecutar `/ping`.
-
-`GET /v1/menu` valida JWT mediante `MENU_JWT_KEY` y, opcionalmente, `MENU_JWT_ALGORITHM` (por defecto HS256). Configurar la clave compartida con el emisor antes de utilizar ese contrato; esta API no emite el JWT. Colas utiliza sesiones `sid`, un mecanismo diferente.
-
-### 3. Frontend
-
-Desde la raíz, en otra terminal y sin sobrescribir un `.env` local existente:
+El proyecto declara Expo SDK 54, que requiere una versión compatible de Node.js; la [tabla oficial](https://docs.expo.dev/versions/v56.0.0/) indica un mínimo de 20.19.x para SDK 54. Desde la raíz, en otra terminal:
 
 ```powershell
 Set-Location frontend/src
@@ -111,28 +115,21 @@ npm ci
 npm start
 ```
 
-El [ejemplo de entorno](frontend/src/.env.example) define `EXPO_PUBLIC_API_URL` y `EXPO_PUBLIC_WS_URL`. En un teléfono físico, sustituir localhost por una dirección del backend accesible desde su red. Reiniciar Expo y recargar la app al modificar la configuración.
+[frontend/src/.env.example](frontend/src/.env.example) define `EXPO_PUBLIC_API_URL` y `EXPO_PUBLIC_WS_URL`. En teléfono físico, localhost apunta al propio teléfono: usar una dirección del backend accesible por su red y recargar Expo tras modificar variables.
 
-**Precedencia actual:** La caché de SecureStore y el Gist configurado en `constants/api.ts` pueden reemplazar las direcciones del `.env`. Antes de probar contra un backend concreto, comprobar el destino efectivo. El [ADR-001](docs/adr/ADR-001-backend-url-configuration.md) describe el orden y los pendientes de configuración remota y arranque.
+**Precedencia real:** la caché SecureStore y el Gist de `constants/api.ts` pueden reemplazar los valores iniciales del `.env`. Comprobar el destino efectivo antes de probar un backend concreto; [ADR-001](docs/adr/ADR-001-backend-url-configuration.md) documenta el orden y los pendientes.
 
-`npm start` inicia Metro; no acredita un build nativo ni el flujo completo. El script `npm run android` ejecuta `expo run:android` para compilar e instalar Android con sus requisitos. Las notificaciones push remotas no funcionan en Expo Go para Android desde SDK 53; requieren un build propio, según la [documentación de Expo](https://docs.expo.dev/versions/latest/sdk/notifications/). No se declara que el flujo móvil completo pueda verificarse únicamente en la vista web.
+`npm start` inicia Metro, sin acreditar un build nativo ni el flujo completo. `npm run android` compila e instala mediante `expo run:android` y requiere JDK, Android SDK, dispositivo/emulador y el `google-services.json` correspondiente a `app.json`. Las notificaciones push remotas en Android requieren build propio desde SDK 53, según [Expo](https://docs.expo.dev/versions/latest/sdk/notifications/); no se declara el flujo completo compatible únicamente con Expo Go o la vista web.
 
-### Compose con backend incluido
+## Reserva y resiliencia
 
-[backend/docker-compose.prod.yml](backend/docker-compose.prod.yml) también construye la API y espera a que los servicios estén saludables. Su configuración se basa en [backend/.env.prod.example](backend/.env.prod.example). Al usarlo, crear `backend/.env.prod`, sustituir los valores de ejemplo y añadir `MENU_JWT_KEY` si se utilizará `/v1/menu`.
+La capacidad y la reserva única se validan en `AsignarTurno.reservar` bajo el bloqueo de PostgreSQL; los conflictos devuelven HTTP 409 sin publicar éxito. El router conserva `asyncio.to_thread` para no ejecutar psycopg2 en el event loop.
 
-Desde la raíz:
+Tras el commit se espera el intento protegido de publicación. RabbitMQ mantiene timeout, reintentos de conexión y circuit breaker; si falla, se intenta guardar el evento en Redis para reenvío. Hay un máximo de pendientes y una ventana entre commit y respaldo: no es una outbox transaccional ni garantía de cero pérdida. Los detalles, parámetros y mediciones históricas están en [resiliencia](docs/resiliencia.md).
 
-```powershell
-docker compose --env-file backend/.env.prod -f backend/docker-compose.prod.yml config --quiet
-docker compose --env-file backend/.env.prod -f backend/docker-compose.prod.yml up -d --build
-```
+## Pruebas y contratos
 
-Los dos Compose declaran los mismos nombres de contenedor, por lo que no deben levantarse simultáneamente en esta máquina. Sus nombres de proyecto y volúmenes son distintos. El archivo llamado `prod` no acredita endurecimiento de seguridad: siguen pendientes las medidas de CORS y auditoría indicadas en los escenarios.
-
-## Pruebas y contratos de arquitectura
-
-Desde la raíz, con un entorno de pruebas separado:
+Desde la raíz, con un entorno existente funcional o creando uno separado:
 
 ```powershell
 py -3.11 -m venv .venv-contract
@@ -143,25 +140,31 @@ py -3.11 -m venv .venv-contract
 git diff --check
 ```
 
-Si el entorno ya existe y funciona, reutilizarlo. Los contratos impiden que los dominios dependan de frameworks, adaptadores o `shared`, y controlan fronteras entre módulos. Las [instrucciones de arquitectura](docs/arquitectura/README.md) describen las reglas y las evidencias de incumplimiento y corrección. La [CI](.github/workflows/ci.yml) ejecuta esos contratos y pruebas; los resultados locales no sustituyen los checks del commit remoto.
+Los [contratos](docs/arquitectura/README.md) impiden dominio -> frameworks, adaptadores o shared y controlan fronteras entre módulos. La [CI](.github/workflows/ci.yml) conserva el job de arranque completo y añade PostgreSQL 15 al job de pruebas. Un resultado local no equivale a CI remota del commit conciliado.
 
-Las pruebas ordinarias simulan servicios externos. Las dos pruebas de `backend/tests/test_reserva_postgres_integracion.py` se omiten si no se configura `TEST_POSTGRES_DSN`. Para ejecutarlas contra una **base exclusiva de pruebas**, con permisos para crear esquemas:
+Cuatro casos de `test_reserva_postgres_integracion.py` usan PostgreSQL real y se omiten sin `TEST_POSTGRES_DSN`. Contra una base exclusiva de pruebas existente y con permisos para crear esquemas:
 
 ```powershell
-$env:TEST_POSTGRES_DSN = 'host=localhost port=5433 dbname=comedor_test user=postgres password=postgres'
+$env:TEST_POSTGRES_DSN = 'host=localhost port=5433 dbname=comedor_test user=postgres password=dev'
 ./.venv-contract/Scripts/python.exe -m pytest backend/tests/test_reserva_postgres_integracion.py -q
 Remove-Item Env:TEST_POSTGRES_DSN
 ```
 
-La base `comedor_test` debe existir previamente; no la crea el test ni la inicializa el Compose. Cada prueba crea y elimina su propio esquema. No apuntar esta variable a una base de producción.
+La base `comedor_test` debe crearse antes; Compose solo crea `comedor_uni` por defecto. Los tests crean y eliminan esquemas exclusivos; no usar una base de producción.
 
-## Alcance de la verificación de esta revisión
+En Windows con PostgreSQL instalado, el [script](backend/scripts/verificar_reserva_postgres.ps1) crea un cluster exclusivo en build, escucha solo en loopback con puerto libre y lo detiene al terminar, sin usar instancias existentes:
 
-Se comprobaron enlaces locales, rutas de código, configuración Compose por lectura y pruebas y contratos locales. El arranque completo desde una copia limpia queda pendiente: este entorno no dispone de `docker` y no se ejecutó el flujo móvil con credenciales institucionales. No se presentan esas comprobaciones como realizadas.
+```powershell
+./backend/scripts/verificar_reserva_postgres.ps1 -PostgresBin 'C:/Program Files/PostgreSQL/18/bin'
+```
 
-## Documentación académica histórica
+Acepta `-Python` y `-Linter` para otras rutas. Los archivos de la instancia de pruebas se conservan para inspección. Resultados y límites en [evidencias de reserva](docs/arquitectura/evidencias-reserva/README.md).
 
-Los capítulos numerados del 0 al 17 están en `historico`, junto con versiones y material de cursos anteriores. El índice siguiente conserva sus enlaces reubicados; para describir la implementación actual se deben consultar `docs` y el código de esta rama.
+## Verificación y antecedentes
+
+La conciliación toma como base remota `c21828c`, cuyos checks estaban verdes al consultarlos. Esos checks no corresponden a los cambios locales actuales. El arranque completo del código conciliado sigue pendiente de ejecución: no hay Docker disponible en este entorno. Las mediciones del Lab 11 se conservan como evidencia histórica de su versión, sin presentarlas como repetidas en esta sesión.
+
+Los capítulos 0–17 siguientes son material histórico. Para describir el código actual, consultar docs y el commit de la entrega correspondiente.
 
 ## Índice académico histórico
 

@@ -233,28 +233,38 @@ las fichas (`docs/patrones/ficha-decision.md`).
   * Correr el import prohibido y generar las imágenes del build en rojo y en verde desde la salida real de `lint-imports`.
 * **Nota:** la guía limita la IA a la sintaxis del archivo de construcción. En esta entrega se usó también en los pasos 3 y 4, y se deja registrado.
 
-# Bitácora de uso de IA — Semana 10
+# Bitácora de uso de IA — Semana 11
 
-**Herramienta utilizada:** GPT Codex.
-**Fecha:** 13 de noviembre de 2026.
+Laboratorio "Un comando, y después romperlo". Asistente: Claude Code.
 
-## Contrato y ambigüedades
+* **Qué generó la IA (plomería):**
+  * `Dockerfile` en dos etapas (venv en la etapa de build, imagen `python:3.12-slim` sin root para ejecutar), `.dockerignore`, `compose.yaml` con healthchecks y valores `${VAR:-dev}`, `.env.example` sin valores y el comando del README.
+  * El job `contenedores` del CI, que levanta el sistema desde cero con el mismo comando del README.
+  * `backend/scripts/experimento_resiliencia.py`, para inyectar la falla y medir siempre igual, antes y después.
+  * El código del patrón (`backend/src/shared/rabbitmq.py`) con pybreaker y tenacity, y sus tests.
+* **Qué tuvo que corregirse sobre la marcha (lo destapó el experimento, no el plan):**
+  * El healthcheck de RabbitMQ con `rabbitmq-diagnostics ping` daba "healthy" antes de que el puerto AMQP aceptara conexiones. Se cambió a `check_port_connectivity`.
+  * **Errores de la IA en el diagnóstico:** con el patrón aplicado se seguían perdiendo de 9 a 14 de 20 eventos. La IA propuso tres causas que la medición desmintió (pool de hilos agotado, cancelación de aiormq, presión de memoria del equipo) y en un momento lo dio por resuelto sin estarlo. Lo resolvió la pila de la tarea trabada: el tope externo de 1 s sobre los comandos de Redis dejaba trabado el lock del pool de redis-py 8.1. Corrección: un cliente Redis propio con `socket_timeout`, sin cortes desde afuera. Resultado: 20 de 20 en 2 corridas.
+  * Con Postgres caído, `/join` seguía haciendo fila (10 × 4 s) porque el pool de psycopg2 crea las conexiones dentro de su lock. Se agregó un circuit breaker al tomar conexión.
+  * Un "backend congelado" resultó ser un artefacto de la medición: en Windows `localhost` resolvía a `::1`, donde escucha `wslrelay.exe`. El script pasó a usar `127.0.0.1`.
+  * La caída de Postgres colgaba hasta `/ping`. Causa: endpoints `async def` que llaman a psycopg2 (síncrono) bloquean el event loop. Se movió ese trabajo a hilos con `asyncio.to_thread`.
+* **Qué decide y debe sustentar el equipo:** qué dependencia se rompe, la hipótesis escrita antes de cada falla, la lectura de los resultados y los números del circuito (`docs/resiliencia.md`, sección "Valores elegidos"). La IA propuso valores con su motivo; el equipo tiene que poder defenderlos o cambiarlos.
+* **Nota:** igual que en la semana 9, la IA se usó más allá de la plomería (también en el código del patrón y en la corrida del experimento), y se deja registrado.
 
-El equipo planteó la idea completa del endpoint y su comportamiento. La IA
-estructuró esa propuesta en YAML para `docs/api/openapi.yaml`.
+# Bitácora de uso de IA — Correcciones de Entrega 1
 
-El equipo analizó las ambigüedades levantadas por el consumidor y elaboró todas
-las respuestas. Con ese contenido, la IA organizó el cuerpo del documento y
-los ajustes del contrato. Las decisiones y las resoluciones de las ambigüedades
-fueron del equipo.
+**Herramienta:** Codex. **Fecha:** 22 de noviembre de 2026.
 
-## Pruebas y flujo por eventos
+Por solicitud del usuario, Codex revisó las observaciones y realizó avances separados. Preparó y verificó las reglas de capacidad y reserva única en el dominio bajo bloqueo transaccional, cobertura HTTP 409 sin publicación, contratos que prohíben `domain -> shared`, y actualizaciones de escenarios, ADR, C4, README e inventario de reglas. Los commits se crearon únicamente cuando el usuario los solicitó.
 
-GPT Codex implementó el flujo de `MenuConsultado`, el puerto de publicación,
-el adaptador en memoria y el consumidor de Seguimiento. También implementó
-y ejecutó las pruebas del flujo y verificó las reglas de arquitectura.
+La IA validó y exportó el DSL con Structurizr y renderizó las figuras con PlantUML; también revisó visualmente las vistas. Corrigió las instrucciones de entorno y los enlaces históricos sin atribuirles pruebas de arranque completas que no se ejecutaron.
 
-La verificación local terminó con 50 pruebas aprobadas y cuatro contratos de
-arquitectura cumplidos. A partir de esos resultados se amplió
-`docs/api/eventos.md` para describir el recorrido, el efecto del consumidor,
-qué ocurre si falla y las limitaciones de la entrega en memoria.
+En la verificación con PostgreSQL 18.4 se creó un cluster nuevo, accesible solo por loopback y detenido al terminar. Codex implementó y ejecutó cuatro casos de reserva real, incluidos 100 pedidos HTTP en proceso por una ración y 20 del mismo estudiante. La sesión y la publicación se simularon. El resultado final fue 76 pruebas aprobadas, ninguna omitida y cuatro contratos cumplidos; los logs y hashes están en [evidencias-reserva](arquitectura/evidencias-reserva/README.md). Preparó el workflow para PostgreSQL 15, sin afirmar una ejecución remota.
+
+Codex encontró el PDF histórico del equipo en la carpeta superior, extrajo su texto, renderizó y revisó páginas relevantes y contrastó el commit declarado y la tabla 6.2 con Git. Preparó [correcciones por página](informe/revision-entrega-1.md) sin modificar el PDF original ni atribuir una nueva entrega al equipo.
+
+**Límites y revisión crítica:** No se aceptaron como evidencia las promesas de cero eventos perdidos, métricas WebSocket sin medición, una publicación fire-and-forget cuando el router usa await, ni la afirmación de que el dominio no estaba conectado en dfdb81d. Se distinguió conexión histórica de ubicación incorrecta de las reglas. No se inventaron responsables, motivos del revert ni dueños de cuentas heredadas. Siguen pendientes el acceso al remoto, el arranque completo, las mediciones entre réplicas y las confirmaciones del equipo. La revisión final humana de los cambios y de la nueva edición del informe queda pendiente.
+
+## Conciliación con Docker y resiliencia de main
+
+Codex combinó los avances con c21828c en una copia aislada, sin commits ni publicación. Conservó Compose/Dockerfile de raíz, el job de contenedores, SQL en hilos y las defensas RabbitMQ/PostgreSQL. Adaptó los tests al respaldo Redis y corrigió una llamada del worker a get_turnos_a_notificar, función inexistente que abortaba el ciclo. Completó el montaje de la migración 002 y el paso de configuración JWT de Menú al Compose local. La suite combinada terminó con 84 pruebas aprobadas y cuatro contratos cumplidos en PostgreSQL aislado. No repitió las mediciones Docker del Lab 11: ese runtime sigue sin estar disponible.

@@ -1,4 +1,4 @@
-﻿# Rodaja vertical: reserva de turno de extremo a extremo
+# Rodaja vertical: reserva de turno de extremo a extremo
 
 - Sistema: ComedorUNI, Grupo 4 — SW708U.
 - Revisión contra el código: 22 de noviembre de 2026.
@@ -6,14 +6,14 @@
 - Escenarios: integridad de capacidad y reserva única, definidos en [escenarios 1 y 2](escenarios.md).
 - Decisiones: [ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md) y [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md).
 
-Esta revisión describe el recorrido implementado en la rama actual. La existencia de código conectado y las pruebas por capa no equivalen a una ejecución móvil completa ni a la medición de 100 solicitudes concurrentes contra PostgreSQL.
+Esta revisión describe el recorrido implementado en la rama actual. Se verificaron la concurrencia en PostgreSQL y 100 solicitudes HTTP en proceso; la sesión y la publicación de esas pruebas están simuladas. No equivalen a una ejecución móvil completa ni a medir el rendimiento de un despliegue real.
 
 ## Matriz de trazabilidad
 
 | Paso | Capa | Archivo | Función y responsabilidad |
 | --- | --- | --- | --- |
 | 1 | Presentación | [home.tsx](../frontend/src/app/home.tsx) | `handleJoinQueue` envía `{sid, tipo}` a `/queue/join`, procesa errores y navega a `/ticket` cuando la respuesta es exitosa. |
-| 2 | Adaptador HTTP | [colas/router.py](../backend/src/modules/colas/router.py) | `join_queue` valida sesión, servicio habilitado y estudiante; obtiene el turno del día y traduce conflictos del dominio a HTTP 409. |
+| 2 | Adaptador HTTP | [colas/router.py](../backend/src/modules/colas/router.py) | `join_queue` ejecuta `_unirse_a_la_cola` en un hilo; el ayudante valida precondiciones, reserva y traduce conflictos a HTTP 409. Así se conserva el aislamiento del event loop. |
 | 3 | Sesión | [identidad/redis_store.py](../backend/src/modules/identidad/redis_store.py) | `get_session` lee `session:{sid}` en Redis y devuelve la sesión. Colas no usa JWT para esta operación. |
 | 4 | Composición | [colas/service.py](../backend/src/modules/colas/service.py) | `reservar_turno` construye `AsignarTurno(RepositorioTurnosPostgres(conn))`; `crear_turno` también delega en ese recorrido. |
 | 5 | Dominio | [domain/casos_uso.py](../backend/src/modules/colas/domain/casos_uso.py) | `AsignarTurno.reservar` comprueba reserva única y capacidad bajo bloqueo, calcula el siguiente número y devuelve `ReservaTurno`. |
@@ -45,6 +45,7 @@ sequenceDiagram
     Redis-->>HTTP: Sesión o ausencia
     HTTP->>PG: Consultar servicio, estudiante y turno del día
     Note over HTTP,PG: Estas precondiciones ocurren antes del bloqueo de reserva
+    Note over HTTP,Caso: _unirse_a_la_cola corre mediante asyncio.to_thread
     HTTP->>Caso: reservar_turno → reservar
     Caso->>Repo: bloquear(turno_dia_id)
     Repo->>PG: SELECT turno_dia FOR UPDATE
@@ -70,7 +71,7 @@ sequenceDiagram
             Caso-->>HTTP: ReservaTurno
             HTTP->>PG: Consultar posición
             HTTP->>MQ: await publish(turno.encolado)
-            Note over HTTP,MQ: Un fallo de publicación se registra; no revierte la reserva
+            Note over HTTP,MQ: Fallo: intenta respaldo Redis; no revierte la reserva
             HTTP-->>App: 200 con datos de reserva
             App->>App: Guardar resultado y abrir ticket
             MQ-->>M5: Entrega cuando el mensaje esté disponible
@@ -120,13 +121,13 @@ Las filas de precondiciones describen el código; no se presentan como pruebas a
 
 ## Mensajería y límites de fiabilidad
 
-El router usa `await publish`, por lo que espera al intento de conexión y publicación antes de responder. El consumo de M5 sí está desacoplado. No se ha medido la latencia de este tramo; no corresponde afirmar que la respuesta tarda milisegundos ni que RabbitMQ no afecta su tiempo.
+El router conserva `asyncio.to_thread` para ejecutar las operaciones SQL fuera del event loop. Después usa `await publish`: espera el intento protegido al broker y, si falla, el intento de respaldo Redis. M5 sigue desacoplado. No se ha medido en esta sesión la latencia total de ese recorrido conciliado.
 
-`shared/rabbitmq.py` declara el exchange durable y el mensaje como persistente. Eso no es una tabla de salida transaccional: un fallo entre commit y publicación puede dejar la reserva confirmada sin evento. El publicador captura el error y lo imprime, sin reintento ni persistencia local para recuperar esa publicación. Los reintentos de arranque de consumidores no resuelven esa pérdida.
+`shared/rabbitmq.py` conserva el exchange durable y el mensaje persistente, y añade las defensas de main: timeout, reintentos de conexión, circuit breaker y lista Redis de pendientes con reenvío periódico. No se reintenta inmediatamente la publicación sin confirmación: podría haberse entregado. El respaldo no es una tabla de salida transaccional. Persisten ventanas entre commit y respaldo, pérdida si Redis falla o excede su tope y riesgo al caer después de RPOP. Los reenvíos pueden duplicar entregas; no se promete exactamente una vez. Los reintentos de consumidores siguen siendo independientes.
 
 La consulta de posición también ocurre después del commit. Si falla, la reserva puede existir aunque el cliente no reciba el resultado esperado. No se implementa una clave de idempotencia que reproduzca automáticamente la respuesta original.
 
-M5 inserta con `ON CONFLICT DO NOTHING` y commit en una conexión independiente. Su consumidor captura errores dentro de `message.process()` sin volver a lanzarlos; no se debe afirmar recuperación garantizada del procesamiento fallido. Una inserción duplicada puede quedar ignorada por las restricciones de la tabla, pero eso no equivale a una garantía integral de entrega exactamente una vez.
+M5 ejecuta su persistencia en un hilo, inserta con `ON CONFLICT DO NOTHING` y commit en una conexión independiente. Su consumidor captura errores dentro de `message.process()` sin volver a lanzarlos; no se debe afirmar recuperación garantizada del procesamiento fallido. Una inserción duplicada puede quedar ignorada por las restricciones de la tabla, pero eso no equivale a una garantía integral de entrega exactamente una vez.
 
 Los cambios posteriores del ticket emplean el [bus WebSocket](../backend/src/shared/ws_bus.py) sobre Redis Pub/Sub. El evento `turno.encolado` de RabbitMQ corresponde a Seguimiento y no sustituye ese recorrido. Tampoco debe confundirse con `MenuConsultado`, que se entrega en memoria en otro caso de uso.
 
@@ -137,12 +138,14 @@ Los cambios posteriores del ticket emplean el [bus WebSocket](../backend/src/sha
 | [test_asignar_turno.py](../backend/tests/test_asignar_turno.py) | Última ración, rechazo sin insertar, cancelación, numeración histórica, bloques independientes, duplicados por estado y concurrencia en memoria. | No ejecuta SQL ni HTTP concurrente. |
 | [test_reserva_postgres.py](../backend/tests/test_reserva_postgres.py) | Orden de bloqueo, búsqueda de duplicados, capacidad, numeración, inserción, commit y rollback. | Conexión simulada. |
 | [test_reserva_endpoint.py](../backend/tests/test_reserva_endpoint.py) | HTTP 409 ante agotamiento o duplicado y ausencia de publicación. | Router real con reserva, sesión y consultas simuladas; no verifica el éxito completo. |
-| [test_reserva_postgres_integracion.py](../backend/tests/test_reserva_postgres_integracion.py) | Casos preparados de capacidad y mismo estudiante con conexiones PostgreSQL concurrentes. | Pendientes de ejecución con `TEST_POSTGRES_DSN` en base exclusiva de pruebas. |
+| [test_reserva_postgres_integracion.py](../backend/tests/test_reserva_postgres_integracion.py) | Cuatro casos ejecutados: capacidad y cancelación, mismo estudiante, 100 solicitudes HTTP por una ración y 20 del mismo estudiante. | PostgreSQL 18.4 real; HTTP en proceso, máximo 16 reservas SQL en curso, sesión y publicación simuladas. |
+| [test_rabbitmq_fallos.py](../backend/tests/test_rabbitmq_fallos.py) | Respaldo Redis del evento, diagnóstico de pérdida si también falla Redis y continuación del worker. | Fallo del broker y cancelación de negocio simulados; no es caída de infraestructura real. |
+| [test_ws_bus.py](../backend/tests/test_ws_bus.py) | Entrega local dirigida y difusión al administrador de estado del servicio. | Redis y sockets simulados; no mide réplicas ni 500 conexiones. |
 | [Contratos de import-linter](../.importlinter) | Dominio sin frameworks, adaptadores ni `shared`; fronteras entre módulos. | Análisis de dependencias; no prueba comportamiento ni rendimiento. |
 
-La validación local previa de esta rama terminó con 67 pruebas aprobadas, dos omitidas y cuatro contratos cumplidos. Las omitidas requieren PostgreSQL real. Consultar [README](../README.md) e [instrucciones de arquitectura](arquitectura/README.md) para reproducir las comprobaciones; ese resultado no acredita CI remota.
+La [evidencia actual](arquitectura/evidencias-reserva/README.md) conserva la suite ejecutada con PostgreSQL real y los cuatro contratos. Consultar [README](../README.md) e [instrucciones de arquitectura](arquitectura/README.md) para reproducirla. Sin `TEST_POSTGRES_DSN`, los cuatro casos PostgreSQL se omiten; el resultado local no acredita CI remota.
 
-Quedan pendientes la ejecución completa con app móvil, PostgreSQL, Redis, RabbitMQ y M5; las pruebas de integración PostgreSQL; la carga HTTP de los escenarios; y las pruebas de fallo de mensajería. Tampoco se acredita un arranque completo desde copia limpia sin esos servicios y credenciales.
+Quedan pendientes la ejecución completa con app móvil, Redis, RabbitMQ y M5; las mediciones por red del despliegue completo y las pruebas de caída de infraestructura real. La verificación de reservas PostgreSQL y conflictos HTTP en proceso está realizada. El arranque completo desde copia limpia requiere los servicios y credenciales que faltan en este entorno.
 
 ## Diagramas anteriores
 

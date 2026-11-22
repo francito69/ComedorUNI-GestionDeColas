@@ -8,6 +8,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: comedor_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d comedor_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_POSTGRES_DSN: host=localhost port=5432 dbname=comedor_test user=postgres password=postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,3 +56,23 @@ jobs:
             arquitectura.png
             pruebas.log
           if-no-files-found: ignore
+
+  # La prueba del clon limpio (Lab 11), automatizada: el mismo comando del
+  # README, sin .env, tiene que dejar el sistema respondiendo.
+  contenedores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Levantar con un solo comando
+        run: docker compose up --build --detach --wait --wait-timeout 300
+      - name: El backend responde y ve sus dependencias
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/ping
+          curl --fail --silent --show-error http://localhost:8000/health
+      - name: Logs si algo falló
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Bajar todo
+        if: always()
+        run: docker compose down --volumes

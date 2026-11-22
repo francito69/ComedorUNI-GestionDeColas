@@ -1,7 +1,6 @@
 import asyncio
 
 from ...shared.leader_lock import try_acquire
-from ...shared.push import send_push
 from ...shared.rabbitmq import publish
 from ...shared.ws_bus import publish_broadcast, publish_to_session
 from .reasignacion import llamar_siguiente
@@ -31,8 +30,8 @@ async def inactivity_worker():
         if not await try_acquire("inactivity_worker", INTERVAL_SECONDS - 5):
             continue
         try:
-            # ── Cancelar llamados que no confirmaron en 3 min ──────────────
-            cancelados = cancelar_inactivos()
+            # ── Cancelar inactivos ─────────────────────────────────────────
+            cancelados = await asyncio.to_thread(cancelar_inactivos)
             for c in cancelados:
                 codigo       = c["codigo"]
                 turno_dia_id = c["turno_dia_id"]
@@ -49,8 +48,8 @@ async def inactivity_worker():
                 }))
 
             # ── Auto-llamar siguiente turno (grupo completo) ───────────────
-            for turno_dia_id in get_turno_dias_en_servicio():
-                for llamado in llamar_siguiente(turno_dia_id):
+            for turno_dia_id in await asyncio.to_thread(get_turno_dias_en_servicio):
+                for llamado in await asyncio.to_thread(llamar_siguiente, turno_dia_id):
                     codigo     = llamado["codigo"]
                     numero     = llamado["numero_turno"]
                     push_token = llamado["push_token"]
@@ -93,6 +92,6 @@ async def active_service_worker():
         if not await try_acquire("active_service_worker", ACTIVE_SERVICE_POLL_SECONDS - 3):
             continue
         try:
-            await publish_broadcast(active_service_payload())
+            await publish_broadcast(await asyncio.to_thread(active_service_payload))
         except Exception as e:
             print(f"[Queue] Error en active_service_worker: {e}")

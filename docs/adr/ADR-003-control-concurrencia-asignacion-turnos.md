@@ -2,7 +2,7 @@
 
 Estado aceptado, con implementación parcial (ver "Estado actual del código"), 10 de octubre de 2026.
 
-Revisión de implementación: 22 de noviembre de 2026. La reserva de raciones y la validación de duplicados están protegidas por el mismo bloqueo transaccional. La validación con PostgreSQL real y la medición de carga siguen pendientes.
+Revisión de implementación: 22 de noviembre de 2026. La reserva de raciones y la validación de duplicados están protegidas por el mismo bloqueo transaccional. Se verificaron con PostgreSQL real y solicitudes HTTP en proceso; la medición de rendimiento del despliegue completo sigue pendiente.
 
 ## Contexto
 
@@ -66,18 +66,18 @@ El recorrido real es `POST /queue/join` en `backend/src/modules/colas/router.py`
 
 El adaptador bloquea la fila de `turno_dia` con `FOR UPDATE`. Con la misma conexión obtiene la capacidad efectiva del día (o la de configuración cuando la primera es nula), cuenta todos los turnos no cancelados, consulta el máximo histórico de numeración e inserta la reserva. El dominio rechaza la reserva si las raciones usadas alcanzan la capacidad. El siguiente número es `MAX(numero_turno) + 1`, incluidos los cancelados; cancelar libera capacidad sin reutilizar un número anterior.
 
-Al salir correctamente del contexto de bloqueo, el adaptador hace commit. Ante una excepción, incluida `RacionesAgotadas`, hace rollback; cierra la conexión si la creó y conserva abierta una conexión proporcionada por el llamador. `join_queue` traduce `RacionesAgotadas` a HTTP 409 y solo intenta publicar `turno.encolado` después de que la reserva haya terminado. `crear_turno` delega en el mismo recorrido. La búsqueda de inserciones en `backend/src` encontró únicamente la del adaptador.
+Al salir correctamente del contexto de bloqueo, el adaptador hace commit. Ante una excepción, incluida `RacionesAgotadas`, hace rollback; cierra la conexión si la creó y conserva abierta una conexión proporcionada por el llamador. `_unirse_a_la_cola`, ejecutado por `join_queue` mediante `asyncio.to_thread`, traduce `RacionesAgotadas` a HTTP 409 y solo intenta publicar `turno.encolado` después de que la reserva haya terminado. `crear_turno` delega en el mismo recorrido. La búsqueda de inserciones en `backend/src` encontró únicamente la del adaptador.
 
-`AsignarTurno.reservar` consulta `RepositorioTurnos.tiene_turno` después de adquirir el bloqueo y antes de comprobar capacidad. El adaptador usa la misma conexión para buscar un turno no cancelado del estudiante en ese turno del día. Si existe, el dominio lanza `TurnoDuplicado`, el contexto hace rollback y el router responde HTTP 409 sin publicar un encolamiento. Se retiró la comprobación previa del router. Dos reservas que respeten este recorrido quedan serializadas; una inserción externa que omita el bloqueo todavía depende del índice único y no tiene traducción específica de su excepción SQL a HTTP 409.
+`AsignarTurno.reservar` consulta `RepositorioTurnos.tiene_turno` después de adquirir el bloqueo y antes de comprobar capacidad. El adaptador usa la misma conexión para buscar un turno no cancelado del estudiante en ese turno del día. Si existe, el dominio lanza `TurnoDuplicado`, el contexto hace rollback y el ayudante del router responde HTTP 409 sin publicar un encolamiento; la operación SQL permanece en un hilo. Se retiró la comprobación previa del router. Dos reservas que respeten este recorrido quedan serializadas; una inserción externa que omita el bloqueo todavía depende del índice único y no tiene traducción específica de su excepción SQL a HTTP 409.
 
 ### Evidencia y límites
 
 - `backend/tests/test_asignar_turno.py`: última ración, rechazo sin insertar, cancelación sin reutilizar número, bloques independientes y concurrencia con repositorio en memoria.
 - `backend/tests/test_reserva_postgres.py`: orden de bloqueo, lecturas e inserción, commit y rollback mediante conexión simulada.
 - `backend/tests/test_reserva_endpoint.py`: respuesta HTTP 409 y ausencia de publicación por raciones agotadas o turno duplicado, con router real y dependencias simuladas.
-- `backend/tests/test_reserva_postgres_integracion.py`: pruebas de capacidad y duplicados concurrentes disponibles para una base de pruebas real mediante `TEST_POSTGRES_DSN`; omitidas en la validación local actual por no disponer de esa conexión.
+- `backend/tests/test_reserva_postgres_integracion.py`: cuatro casos ejecutados con PostgreSQL 18.4 real mediante `TEST_POSTGRES_DSN`. Incluyen capacidad y cancelación, duplicados concurrentes, 100 solicitudes HTTP en proceso por una ración y 20 solicitudes HTTP del mismo estudiante. Sesión y publicación están simuladas; hasta 16 reservas SQL compiten a la vez en la prueba HTTP.
 
-Estas pruebas no acreditan todavía las 100 solicitudes simultáneas contra PostgreSQL real del escenario 1, rendimiento bajo carga ni CI remota del commit actual.
+La [evidencia local](../arquitectura/evidencias-reserva/README.md) acredita integridad en esos casos controlados. No acredita latencia de red, Redis y RabbitMQ reales, arranque completo ni CI remota. La CI está preparada para PostgreSQL 15, pero su resultado remoto sigue sin comprobarse.
 
 ## Consecuencias
 
@@ -97,4 +97,4 @@ El adaptador ya revierte la transacción ante excepciones. Todavía no configura
 
 La numeración histórica puede dejar huecos después de cancelaciones. Es deliberado: los números anteriores no se reutilizan.
 
-La reserva y la publicación no forman una transacción distribuida. Si RabbitMQ falla después del commit, la reserva persiste pero el evento puede perderse: `shared/rabbitmq.py` captura el error sin persistencia local ni reintento de la publicación. La recuperación de eventos sigue pendiente y corresponde al escenario 3.
+La reserva y la publicación no forman una transacción distribuida. Se conserva el publicador de main con timeout, reintentos de conexión, circuit breaker y respaldo de pendientes en Redis, más reenvío periódico. El router espera el intento protegido y el respaldo; no espera al consumidor M5. Este mecanismo reduce pérdidas, pero no elimina las ventanas entre commit y respaldo, la indisponibilidad de Redis, el límite de pendientes o la caída del proceso durante el reenvío. Véanse `docs/resiliencia.md` y el escenario 3. El límite de espera del broker no es una garantía medida de latencia HTTP total.

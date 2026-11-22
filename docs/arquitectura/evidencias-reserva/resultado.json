@@ -1,0 +1,60 @@
+﻿{
+    "commit_base":  "b1c4a03381d6d6348c3d6322ba074af25e62d391",
+    "main_conciliado":  "c21828c87d570269c45450d6506df7e340693b9f",
+    "fecha_utc":  "2026-11-22T14:06:41.5799014Z",
+    "python":  "Python 3.14.0",
+    "postgres":  "postgres (PostgreSQL) 18.4",
+    "pruebas_exit_code":  0,
+    "arquitectura_exit_code":  0,
+    "aislamiento":  "Cluster nuevo en build, loopback y puerto libre; no se usan bases existentes",
+    "pruebas_sha256":  [
+                           {
+                               "archivo":  "test_asignar_turno.py",
+                               "sha256":  "3AEE628F52882ADA657765790AA0EEBA8C3C612FC7484AB0549B62C892E76AA0"
+                           },
+                           {
+                               "archivo":  "test_caracterizacion_queues.py",
+                               "sha256":  "12A893F509E9AF99C5749BBAE414036A78BEB09032098B461D8F9F8721C8C66F"
+                           },
+                           {
+                               "archivo":  "test_menu_contrato.py",
+                               "sha256":  "B1153A4BD09DBB521BB5E4E9B347C76A79A280FC40BAC82EC6629720752588B5"
+                           },
+                           {
+                               "archivo":  "test_menu_eventos.py",
+                               "sha256":  "EBFABEA1E7050C9E12154C216AD16B5981F30A6DD8415E7B7E593EAB2B503C5B"
+                           },
+                           {
+                               "archivo":  "test_menu_postgres.py",
+                               "sha256":  "5D97B6F9CEF94CC0F19D103778944EFE000C444CC433589F7F4737A011E285C9"
+                           },
+                           {
+                               "archivo":  "test_rabbitmq_fallos.py",
+                               "sha256":  "1C446533D375F9985CA4AE2F5249CC9F0A7FFF4092AE932864CFE3317880C6B2"
+                           },
+                           {
+                               "archivo":  "test_reserva_endpoint.py",
+                               "sha256":  "1DA1C323CC6A38D3293E4A6CFA337C5AC652AE9E9BDC41A30B0E3A4496FA3CCC"
+                           },
+                           {
+                               "archivo":  "test_reserva_postgres.py",
+                               "sha256":  "BB3C4755DA5B181AD20F3B8120E375EADDD5E3032C1DD8716F1CC03AAA0C10CA"
+                           },
+                           {
+                               "archivo":  "test_reserva_postgres_integracion.py",
+                               "sha256":  "69C861AECEF26216E10E7C7BA5D70F586E37C14E8513B13C7B24FFA7BFDD16E9"
+                           },
+                           {
+                               "archivo":  "test_resiliencia_db.py",
+                               "sha256":  "148FAC43F33759733C4C900484FBE299AEFAC92D626BC572B98169D345D62134"
+                           },
+                           {
+                               "archivo":  "test_resiliencia_rabbitmq.py",
+                               "sha256":  "096B26BD18DBA55991B8C1A046278E742FCFF11C6025B1F65CE3828FA0D1BB3A"
+                           },
+                           {
+                               "archivo":  "test_ws_bus.py",
+                               "sha256":  "AD177758455F2DD0B7E097AC1C219041018936FDCE50FD83443C7C22C5CA4254"
+                           }
+                       ]
+}
