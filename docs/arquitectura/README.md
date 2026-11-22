@@ -10,8 +10,8 @@ La configuración se encuentra en [`.importlinter`](../../.importlinter). Se man
 
 | Regla | Paquete de dominio | Dependencias prohibidas |
 | --- | --- | --- |
-| `regla_dominio` | `backend.src.modules.colas.domain` | Infraestructura de Colas, adaptadores de Menú y los paquetes externos de la lista siguiente. |
-| `dominio_menu_independiente_de_adaptadores` | `backend.src.modules.oferta.menu.domain` | Adaptadores de Menú y los mismos paquetes externos. |
+| `regla_dominio` | `backend.src.modules.colas.domain` | `backend.src.shared`, infraestructura de Colas, adaptadores de Menú y los paquetes externos de la lista siguiente. |
+| `dominio_menu_independiente_de_adaptadores` | `backend.src.modules.oferta.menu.domain` | `backend.src.shared`, adaptadores de Menú y los mismos paquetes externos. |
 
 Paquetes externos prohibidos, incluidos sus subpaquetes:
 
@@ -21,6 +21,8 @@ Paquetes externos prohibidos, incluidos sus subpaquetes:
 - `psycopg2`, `redis` y `aio_pika`: persistencia y mensajería de infraestructura.
 
 Las reglas existentes de independencia entre módulos y de dependencias de `shared` también siguen activas. La lógica de dominio utiliza entidades y puertos propios; las traducciones HTTP y los modelos generados permanecen en el adaptador.
+
+Los dos dominios tampoco pueden importar `shared`, ni directamente ni a través de otros módulos. Los adaptadores pueden utilizar sus conexiones y clientes de infraestructura e implementar los puertos definidos en el dominio. Esta restricción complementa `shared_no_conoce_modulos`, que controla la dependencia en el sentido contrario.
 
 ## Ejecución local
 
