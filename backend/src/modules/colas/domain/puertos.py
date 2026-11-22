@@ -4,6 +4,11 @@ from typing import ContextManager
 
 class RepositorioTurnos(ABC):
     @abstractmethod
+    def tiene_turno(self, estudiante_id: int, turno_dia_id: int) -> bool:
+        """Comprueba turnos no cancelados dentro del bloqueo de reserva."""
+        pass
+
+    @abstractmethod
     def bloquear(self, turno_dia_id: int) -> ContextManager[None]:
         """Mantiene la transacción exclusiva durante la reserva."""
         pass

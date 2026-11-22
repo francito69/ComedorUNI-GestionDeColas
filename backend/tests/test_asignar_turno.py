@@ -1,6 +1,6 @@
 from backend.src.modules.colas.domain.casos_uso import AsignarTurno
 from backend.src.modules.colas.infraestructura.adaptador_memoria import RepositorioTurnosMemoria
-from backend.src.modules.colas.domain.casos_uso import RacionesAgotadas
+from backend.src.modules.colas.domain.casos_uso import RacionesAgotadas, TurnoDuplicado
 from concurrent.futures import ThreadPoolExecutor
 import pytest
 
@@ -67,3 +67,39 @@ def test_solicitudes_concurrentes_no_sobrevenden():
         resultados = list(pool.map(intentar, range(30)))
     assert sorted(n for n in resultados if n is not None) == [1, 2, 3, 4, 5]
     assert len(repo.turnos) == 5
+
+
+def test_mismo_estudiante_concurrente_solo_reserva_una_vez():
+    repo = RepositorioTurnosMemoria()
+
+    def intentar(_):
+        try:
+            return AsignarTurno(repo).ejecutar(101, 1)
+        except TurnoDuplicado:
+            return None
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        resultados = list(pool.map(intentar, range(30)))
+    assert resultados.count(1) == 1
+    assert resultados.count(None) == 29
+    assert len(repo.turnos) == 1
+
+
+@pytest.mark.parametrize('estado', ['ESPERANDO', 'LLAMADO', 'ATENDIDO'])
+def test_turno_no_cancelado_impide_otra_reserva(estado):
+    repo = RepositorioTurnosMemoria()
+    caso = AsignarTurno(repo)
+    caso.ejecutar(101, 1)
+    repo.turnos[0]['estado'] = estado
+    with pytest.raises(TurnoDuplicado):
+        caso.ejecutar(101, 1)
+    assert len(repo.turnos) == 1
+
+
+def test_mismo_estudiante_puede_reservar_otro_bloque_o_tras_cancelar():
+    repo = RepositorioTurnosMemoria()
+    caso = AsignarTurno(repo)
+    assert caso.ejecutar(101, 1) == 1
+    assert caso.ejecutar(101, 2) == 1
+    repo.turnos[0]['estado'] = 'CANCELADO'
+    assert caso.ejecutar(101, 1) == 2

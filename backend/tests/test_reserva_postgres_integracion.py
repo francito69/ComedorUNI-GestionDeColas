@@ -6,7 +6,7 @@ from uuid import uuid4
 import psycopg2
 import pytest
 
-from backend.src.modules.colas.domain.casos_uso import AsignarTurno, RacionesAgotadas
+from backend.src.modules.colas.domain.casos_uso import AsignarTurno, RacionesAgotadas, TurnoDuplicado
 from backend.src.modules.colas.infraestructura.adaptador_postgres import RepositorioTurnosPostgres
 
 
@@ -66,3 +66,28 @@ def test_concurrencia_real_no_sobrevende_y_cancelado_libera_racion(base_reservas
         conn.close()
     reserva = reservar(999)
     assert (reserva.numero, reserva.raciones_restantes) == (6, 0)
+
+
+def test_mismo_estudiante_concurrente_en_postgres(base_reservas):
+    dsn, esquema = base_reservas
+
+    def reservar(_):
+        conn = psycopg2.connect(dsn, options=f'-c search_path={esquema}')
+        try:
+            return AsignarTurno(RepositorioTurnosPostgres(conn)).ejecutar(101, 1)
+        except TurnoDuplicado:
+            return None
+        finally:
+            conn.close()
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        resultados = list(pool.map(reservar, range(20)))
+    assert resultados.count(1) == 1
+    assert resultados.count(None) == 19
+    conn = psycopg2.connect(dsn, options=f'-c search_path={esquema}')
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT COUNT(*) FROM turnos WHERE estudiante_id = 101 AND turno_dia_id = 1')
+            assert cur.fetchone()[0] == 1
+    finally:
+        conn.close()

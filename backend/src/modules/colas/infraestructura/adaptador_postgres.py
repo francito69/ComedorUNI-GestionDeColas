@@ -39,6 +39,17 @@ class RepositorioTurnosPostgres(RepositorioTurnos):
             """, (turno_dia_id,))
             return cur.fetchone()
 
+    def tiene_turno(self, estudiante_id, turno_dia_id):
+        with self._conn.cursor() as cur:
+            cur.execute("""
+                SELECT EXISTS (
+                    SELECT 1 FROM turnos
+                    WHERE estudiante_id = %s AND turno_dia_id = %s
+                      AND estado != 'CANCELADO'
+                )
+            """, (estudiante_id, turno_dia_id))
+            return cur.fetchone()[0]
+
     def obtener_ultimo_numero(self, turno_dia_id):
         with self._conn.cursor() as cur:
             cur.execute(

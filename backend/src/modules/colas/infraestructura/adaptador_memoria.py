@@ -19,6 +19,11 @@ class RepositorioTurnosMemoria(RepositorioTurnos):
                      for t in self.turnos)
         return self.raciones_max, usadas
 
+    def tiene_turno(self, estudiante_id, turno_dia_id):
+        return any(t['estudiante_id'] == estudiante_id
+                   and t['turno_dia_id'] == turno_dia_id
+                   and t.get('estado') != 'CANCELADO' for t in self.turnos)
+
     def obtener_ultimo_numero(self, turno_dia_id):
         maximo=0
         for t in self.turnos:

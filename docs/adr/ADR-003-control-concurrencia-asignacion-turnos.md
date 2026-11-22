@@ -2,7 +2,7 @@
 
 Estado aceptado, con implementación parcial (ver "Estado actual del código"), 10 de octubre de 2026.
 
-Revisión de implementación: 22 de noviembre de 2026. La reserva de raciones está protegida por bloqueo transaccional; la validación de duplicados dentro del bloqueo continúa pendiente.
+Revisión de implementación: 22 de noviembre de 2026. La reserva de raciones y la validación de duplicados están protegidas por el mismo bloqueo transaccional. La validación con PostgreSQL real y la medición de carga siguen pendientes.
 
 ## Contexto
 
@@ -58,7 +58,7 @@ Usamos **`SELECT ... FOR UPDATE` sobre la fila de `turno_dia`** y hacemos **todo
 6. Si hay cupo, se inserta el turno y se hace commit.
 7. Recién después del commit se publica `turno.encolado` en RabbitMQ.
 
-El índice único parcial sobre `(estudiante_id, turno_dia_id)` de `backend/migrations/001_init.sql` es una segunda protección contra duplicados. Su definición debe estar aplicada en la base utilizada. El paso 3 expresa la decisión pendiente de implementar dentro de la transacción; no describe una garantía ya completada.
+El índice único parcial sobre `(estudiante_id, turno_dia_id)` de `backend/migrations/001_init.sql` es una segunda protección contra duplicados. Su definición debe estar aplicada en la base utilizada. Tanto este índice como la comprobación del dominio consideran todos los estados distintos de `CANCELADO`, incluido `ATENDIDO`.
 
 ## Estado actual del código
 
@@ -68,14 +68,14 @@ El adaptador bloquea la fila de `turno_dia` con `FOR UPDATE`. Con la misma conex
 
 Al salir correctamente del contexto de bloqueo, el adaptador hace commit. Ante una excepción, incluida `RacionesAgotadas`, hace rollback; cierra la conexión si la creó y conserva abierta una conexión proporcionada por el llamador. `join_queue` traduce `RacionesAgotadas` a HTTP 409 y solo intenta publicar `turno.encolado` después de que la reserva haya terminado. `crear_turno` delega en el mismo recorrido. La búsqueda de inserciones en `backend/src` encontró únicamente la del adaptador.
 
-La comprobación `turno_existente` todavía se ejecuta en el router antes de adquirir el bloqueo y usa otra conexión. Por tanto, dos solicitudes del mismo estudiante pueden superar esa comprobación. El índice único puede rechazar la segunda inserción, pero su excepción todavía no tiene traducción específica a HTTP 409 en este recorrido. La protección de capacidad no resuelve por sí sola este pendiente.
+`AsignarTurno.reservar` consulta `RepositorioTurnos.tiene_turno` después de adquirir el bloqueo y antes de comprobar capacidad. El adaptador usa la misma conexión para buscar un turno no cancelado del estudiante en ese turno del día. Si existe, el dominio lanza `TurnoDuplicado`, el contexto hace rollback y el router responde HTTP 409 sin publicar un encolamiento. Se retiró la comprobación previa del router. Dos reservas que respeten este recorrido quedan serializadas; una inserción externa que omita el bloqueo todavía depende del índice único y no tiene traducción específica de su excepción SQL a HTTP 409.
 
 ### Evidencia y límites
 
 - `backend/tests/test_asignar_turno.py`: última ración, rechazo sin insertar, cancelación sin reutilizar número, bloques independientes y concurrencia con repositorio en memoria.
 - `backend/tests/test_reserva_postgres.py`: orden de bloqueo, lecturas e inserción, commit y rollback mediante conexión simulada.
-- `backend/tests/test_reserva_endpoint.py`: respuesta HTTP 409 y ausencia de publicación cuando se agotan las raciones, con router real y dependencias simuladas.
-- `backend/tests/test_reserva_postgres_integracion.py`: prueba disponible para una base de pruebas real mediante `TEST_POSTGRES_DSN`; omitida en la validación local actual por no disponer de esa conexión.
+- `backend/tests/test_reserva_endpoint.py`: respuesta HTTP 409 y ausencia de publicación por raciones agotadas o turno duplicado, con router real y dependencias simuladas.
+- `backend/tests/test_reserva_postgres_integracion.py`: pruebas de capacidad y duplicados concurrentes disponibles para una base de pruebas real mediante `TEST_POSTGRES_DSN`; omitidas en la validación local actual por no disponer de esa conexión.
 
 Estas pruebas no acreditan todavía las 100 solicitudes simultáneas contra PostgreSQL real del escenario 1, rendimiento bajo carga ni CI remota del commit actual.
 

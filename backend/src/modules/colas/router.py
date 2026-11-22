@@ -8,7 +8,7 @@ from ...shared.db import db_conn
 from ...shared.rabbitmq import publish
 from ...shared.ws_bus import publish_to_session
 from ..identidad.redis_store import get_session
-from .domain.casos_uso import RacionesAgotadas
+from .domain.casos_uso import RacionesAgotadas, TurnoDuplicado
 from .reasignacion import llamar_siguiente
 from .manager import active_service_manager, manager
 from .schemas import (
@@ -34,7 +34,6 @@ from .service import (
     posicion_en_cola,
     save_push_token,
     turno_asignado_de,
-    turno_existente,
 )
 
 router = APIRouter(prefix="/queue", tags=["queue"])
@@ -89,16 +88,9 @@ async def join_queue(data: JoinQueueRequest = Body(...)):
     if not turno_dia_id:
         raise HTTPException(status_code=503, detail="El turno de hoy aún no fue habilitado por el administrador")
 
-    existente = turno_existente(estudiante_id, turno_dia_id)
-    if existente:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Ya tienes el turno #{existente['numero_turno']} ({existente['estado']})"
-        )
-
     try:
         reserva = reservar_turno(estudiante_id, turno_dia_id)
-    except RacionesAgotadas as exc:
+    except (RacionesAgotadas, TurnoDuplicado) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     numero = reserva.numero
     posicion = posicion_en_cola(turno_dia_id, numero)
