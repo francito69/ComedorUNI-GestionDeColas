@@ -1,9 +1,23 @@
 from ..domain.puertos import RepositorioTurnos
+from contextlib import contextmanager
+from threading import RLock
 
 
 class RepositorioTurnosMemoria(RepositorioTurnos):
-    def __init__(self):
+    def __init__(self, raciones_max=100):
         self.turnos=[]
+        self.raciones_max = raciones_max
+        self._lock = RLock()
+
+    @contextmanager
+    def bloquear(self, turno_dia_id):
+        with self._lock:
+            yield
+
+    def obtener_disponibilidad(self, turno_dia_id):
+        usadas = sum(t['turno_dia_id'] == turno_dia_id and t.get('estado') != 'CANCELADO'
+                     for t in self.turnos)
+        return self.raciones_max, usadas
 
     def obtener_ultimo_numero(self, turno_dia_id):
         maximo=0
