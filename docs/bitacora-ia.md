@@ -223,62 +223,30 @@ Laboratorio "Decidir por escrito, medir con números". La IA se usó como
 **detectora de sobreingeniería** sobre los tres fragmentos, después de escribir
 las fichas (`docs/patrones/ficha-decision.md`).
 
-**Herramienta usada:** Claude (Claude Code).
-**Fecha:** 17 de octubre de 2026.
 
-## Qué se le pidió
+# Bitácora de uso de IA — Semana 09
 
-Para cada fragmento: "lista todos los patrones de diseño que podrían
-aplicarse". Se le pasó el fragmento sin la ficha, para que no se acomodara a
-la decisión ya tomada.
+* **Trabajo del equipo:** las particiones A y B, hechas a mano en papel (`docs/assets/img/particion-a.jpeg`, `particion-b.jpg`).
+* **Qué se le pidió a la IA (Claude Code):**
+  * Transcribir las particiones a `docs/particiones.md` y redactar los rastros, el cuadro por escenario, las señales y la sustentación de la elegida, a partir del código y del papel.
+  * Mover el código a los módulos de la Partición B y escribir `pyproject.toml`, los contratos de `.importlinter` y el paso de CI.
+  * Correr el import prohibido y generar las imágenes del build en rojo y en verde desde la salida real de `lint-imports`.
+* **Nota:** la guía limita la IA a la sintaxis del archivo de construcción. En esta entrega se usó también en los pasos 3 y 4, y se deja registrado.
 
-## Fragmento A — `if` encadenado por tipo de comprobante
+# Bitácora de uso de IA — Semana 11
 
-| Patrón propuesto por la IA            | Decisión          | Criterio de la teoría                                                         | Motivo                                                                                                                                                                                             |
-| -------------------------------------- | ------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Strategy                               | **Aceptado** | Sí: el `if` encadenado crece con cada tipo nuevo; ya hay varios casos vivos | Es el de la ficha: cada tipo nuevo ya obligó a editar el mismo `if`.                                                                                                                            |
-| Factory Method / Simple Factory        | Rechazado          | No: tres líneas, cinco archivos                                               | El problema no es crear el objeto, es dónde vive el comportamiento por tipo. Con Strategy, un `dict` tipo → estrategia basta para elegir; una fábrica aparte es una clase sin trabajo propio. |
-| Chain of Responsibility                | Rechazado          | No: el cambio nunca fue pedido                                                 | Cada comprobante lo procesa exactamente un tipo; no hay una cadena de manejadores que se pasen la petición. Agrega un orden implícito más difícil de leer.                                     |
-| State                                  | Rechazado          | No: una sola implementación                                                   | El tipo del comprobante no cambia durante su vida; no hay transiciones de estado que modelar.                                                                                                      |
-| Visitor                                | Rechazado          | No: el cambio nunca fue pedido                                                 | Resuelve agregar operaciones nuevas sobre tipos fijos. Aquí pasa lo contrario: lo que crece son los tipos.                                                                                        |
-| Registro por plugins / carga dinámica | Rechazado          | No: «por si acaso»                                                           | Nadie pidió agregar tipos sin redeploy.                                                                                                                                                           |
+Laboratorio "Un comando, y después romperlo". Asistente: Claude Code.
 
-## Fragmento B — dos clases casi iguales, dos proveedores
-
-| Patrón propuesto por la IA               | Decisión          | Criterio de la teoría                                              | Motivo                                                                                                                                           |
-| ----------------------------------------- | ------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Adapter                                   | **Aceptado** | Sí: dos casos vivos; permite probar el dominio sin infraestructura | Es el de la ficha: dos formatos externos incompatibles para una misma operación.                                                                |
-| Template Method (clase base común)       | Rechazado          | No resuelve el problema nombrado                                    | Comparte código interno, pero el que llama sigue eligiendo subclase y conociendo cada proveedor. No oculta la diferencia de formato.            |
-| Facade                                    | Rechazado          | No: tres líneas, cinco archivos                                    | Facade simplifica un subsistema complejo; aquí cada proveedor es una sola operación. El Adapter ya expone la interfaz simple.                  |
-| Abstract Factory                          | Rechazado          | No: una sola implementación                                        | Hay un objeto por proveedor, no una familia de objetos relacionados que deban crearse juntos.                                                    |
-| Bridge                                    | Rechazado          | No: el cambio nunca fue pedido                                      | Separa dos jerarquías que varían de forma independiente. Aquí varía solo una cosa: el proveedor.                                             |
-| Strategy para elegir proveedor en runtime | Rechazado          | No: el cambio nunca fue pedido                                      | No hay pedido de cambiar de proveedor en caliente ni de balancear entre ellos. Si aparece, el puerto del Adapter ya lo permite sin otro patrón. |
-| Decorator (reintentos, logging)           | Rechazado          | No: «por si acaso»; ningún escenario de calidad lo exige         | No hay un problema de reintentos o trazas reportado; serían capas de más.                                                                      |
-
-## Fragmento C — cuarenta líneas estables
-
-| Patrón propuesto por la IA           | Decisión | Criterio de la teoría                                   | Motivo                                                                                                                               |
-| ------------------------------------- | --------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Extract Method / dividir en funciones | Rechazado | No: el cambio nunca fue pedido                           | Es una refactorización, no un patrón, y sin un cambio pedido solo agrega riesgo de regresión a código que funciona hace un año. |
-| Strategy                              | Rechazado | No: una sola implementación y nadie prevé otra         | No hay una segunda variante que intercambiar.                                                                                        |
-| Template Method                       | Rechazado | No: una sola implementación                             | No hay una segunda variante del algoritmo que comparta pasos.                                                                        |
-| Command                               | Rechazado | No: el cambio nunca fue pedido                           | Nadie necesita encolar, deshacer o registrar estas operaciones.                                                                      |
-| Envolver en una clase / Value Object  | Rechazado | No: «es buena práctica»; tres líneas, cinco archivos | Indirección sin beneficio: nadie más depende de esa forma y no hay invariantes nuevas que proteger.                                |
-
-## Lectura del equipo
-
-La IA propuso 18 patrones para 3 fragmentos; se aceptaron 2. Como anticipaba
-la guía, propone lo que "suele verse" sin saber cuántos casos vivos tiene el
-sistema. En C, el fragmento más fácil de sobreingeniar, propuso cinco
-alternativas para un código que no pide ninguna.
-
-La teoría tiene una fila exacta para esto: «no lo apliques si lo propuso una
-herramienta y nadie lo discutió». Por eso ningún patrón de la lista pasó a la
-ficha sin cruzarlo antes con otra fila del criterio; los dos aceptados ya
-estaban en la ficha escrita antes de consultar a la IA.
-
-## Qué no se delegó
-
-La decisión de cada ficha, el "qué se pierde" de los patrones aplicados, la
-lectura de la tabla de acoplamiento (`docs/acoplamiento/2026-10-17.md`) y el acta del recorrido cognitivo (`docs/interfaz/acta-flujo-1-equipo-1.md`,
-`acta-flujo-2-equipo-1.md` y `acta-flujo-3-equipo-1.md`).
+* **Qué generó la IA (plomería):**
+  * `Dockerfile` en dos etapas (venv en la etapa de build, imagen `python:3.12-slim` sin root para ejecutar), `.dockerignore`, `compose.yaml` con healthchecks y valores `${VAR:-dev}`, `.env.example` sin valores y el comando del README.
+  * El job `contenedores` del CI, que levanta el sistema desde cero con el mismo comando del README.
+  * `backend/scripts/experimento_resiliencia.py`, para inyectar la falla y medir siempre igual, antes y después.
+  * El código del patrón (`backend/src/shared/rabbitmq.py`) con pybreaker y tenacity, y sus tests.
+* **Qué tuvo que corregirse sobre la marcha (lo destapó el experimento, no el plan):**
+  * El healthcheck de RabbitMQ con `rabbitmq-diagnostics ping` daba "healthy" antes de que el puerto AMQP aceptara conexiones. Se cambió a `check_port_connectivity`.
+  * **Errores de la IA en el diagnóstico:** con el patrón aplicado se seguían perdiendo de 9 a 14 de 20 eventos. La IA propuso tres causas que la medición desmintió (pool de hilos agotado, cancelación de aiormq, presión de memoria del equipo) y en un momento lo dio por resuelto sin estarlo. Lo resolvió la pila de la tarea trabada: el tope externo de 1 s sobre los comandos de Redis dejaba trabado el lock del pool de redis-py 8.1. Corrección: un cliente Redis propio con `socket_timeout`, sin cortes desde afuera. Resultado: 20 de 20 en 2 corridas.
+  * Con Postgres caído, `/join` seguía haciendo fila (10 × 4 s) porque el pool de psycopg2 crea las conexiones dentro de su lock. Se agregó un circuit breaker al tomar conexión.
+  * Un "backend congelado" resultó ser un artefacto de la medición: en Windows `localhost` resolvía a `::1`, donde escucha `wslrelay.exe`. El script pasó a usar `127.0.0.1`.
+  * La caída de Postgres colgaba hasta `/ping`. Causa: endpoints `async def` que llaman a psycopg2 (síncrono) bloquean el event loop. Se movió ese trabajo a hilos con `asyncio.to_thread`.
+* **Qué decide y debe sustentar el equipo:** qué dependencia se rompe, la hipótesis escrita antes de cada falla, la lectura de los resultados y los números del circuito (`docs/resiliencia.md`, sección "Valores elegidos"). La IA propuso valores con su motivo; el equipo tiene que poder defenderlos o cambiarlos.
+* **Nota:** igual que en la semana 9, la IA se usó más allá de la plomería (también en el código del patrón y en la corrida del experimento), y se deja registrado.

@@ -1,0 +1,16 @@
+{
+  "commit": "4a0184765f22c80c58cd7d341b34ff7e0748b7f6",
+  "fecha_utc": "2026-11-13T07:09:28.981543+00:00",
+  "resultados": [
+    {
+      "comando": "arquitectura",
+      "codigo_salida": 0,
+      "archivo": "local-verde-arquitectura.txt"
+    },
+    {
+      "comando": "pruebas",
+      "codigo_salida": 0,
+      "archivo": "local-verde-pruebas.txt"
+    }
+  ]
+}

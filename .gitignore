@@ -5,6 +5,10 @@
 
 venv/
 .venv/
+.venv-api/
+.venv-contract/
+build/generado/
+build/verificacion/
 env/
 .env
 node_modules/
@@ -20,5 +24,5 @@ docs/c4/plantuml.jar
 SW708-Informe-de-referencia-Entrega1.pdf
 
 .DS_Store
-.env.example
 .env.prod
+*.egg-info/

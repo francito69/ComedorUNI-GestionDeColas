@@ -1,0 +1,23 @@
+Commit: 4a0184765f22c80c58cd7d341b34ff7e0748b7f6
+Comando: C:\Users\ferbe\Documents\universidad\7mo\arquitectura-soluciones\SW708U-grupo4\.venv-contract\Scripts\lint-imports.exe --no-cache
+
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 123 files, 258 dependencies.
+-------------------------------------
+
+regla_dominio KEPT
+dominio_menu_independiente_de_adaptadores KEPT
+fronteras_entre_modulos KEPT (1 ignored import)
+shared_no_conoce_modulos KEPT
+
+Contracts: 4 kept, 0 broken.
+
+Codigo de salida: 0

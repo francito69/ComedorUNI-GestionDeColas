@@ -1,5 +1,5 @@
-from backend.src.modules.queues.domain.casos_uso import AsignarTurno
-from backend.src.modules.queues.infraestructura.adaptador_memoria import RepositorioTurnosMemoria
+from backend.src.modules.colas.domain.casos_uso import AsignarTurno
+from backend.src.modules.colas.infraestructura.adaptador_memoria import RepositorioTurnosMemoria
 
 
 def test_asignar_primer_turno_en_memoria():

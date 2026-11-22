@@ -6,8 +6,13 @@ uvicorn[standard]
 beautifulsoup4
 requests
 redis
+PyJWT[crypto]>=2.10,<3
+tzdata
 deepface
 opencv-python<5
 psycopg2-binary
 Pillow
 tf-keras
+# Resiliencia (Lab 11): circuit breaker y reintentos sobre RabbitMQ
+pybreaker~=1.4
+tenacity~=9.1
