@@ -6,6 +6,7 @@ httpx
 requests
 psycopg2-binary
 redis
+aio-pika
 PyJWT[crypto]>=2.10,<3
 tzdata
 jsonschema[format]>=4,<5
