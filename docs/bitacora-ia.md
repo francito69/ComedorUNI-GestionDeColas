@@ -250,3 +250,26 @@ Laboratorio "Un comando, y después romperlo". Asistente: Claude Code.
   * La caída de Postgres colgaba hasta `/ping`. Causa: endpoints `async def` que llaman a psycopg2 (síncrono) bloquean el event loop. Se movió ese trabajo a hilos con `asyncio.to_thread`.
 * **Qué decide y debe sustentar el equipo:** qué dependencia se rompe, la hipótesis escrita antes de cada falla, la lectura de los resultados y los números del circuito (`docs/resiliencia.md`, sección "Valores elegidos"). La IA propuso valores con su motivo; el equipo tiene que poder defenderlos o cambiarlos.
 * **Nota:** igual que en la semana 9, la IA se usó más allá de la plomería (también en el código del patrón y en la corrida del experimento), y se deja registrado.
+
+
+---
+
+## Semana 12 — Medición de rendimiento y mejora (Lab 12)
+
+- **Qué escribió la IA:**
+  - El esqueleto inicial del script `carga/escenario.js` en `k6` para conexiones WebSocket y la estructura de tablas de `docs/mediciones/informe.md`.
+- **Qué corrigió y decidió el equipo:**
+  - La hipótesis en `docs/mediciones/hipotesis.md` fue definida por el equipo antes de cualquier medición (cuello de botella en el único worker de `uvicorn` del backend FastAPI).
+  - Se ajustó `carga/escenario.js` agregando el header `Origin` para pruebas locales y se ejecutaron las 3 corridas reales antes y después en Docker Desktop + `k6 v2.4.0`.
+  - La lectura de los números, la explicación del porqué la mejora (`--workers 4`) redujo el `p95` de `~2.8 s` a `~898 ms` sin alcanzar aún el umbral `< 500 ms`, y la decisión final en `docs/mediciones/informe.md` fueron redactadas a partir de los resultados observados.
+
+
+---
+
+## Semana 12 — Medición de carga y mejora (Lab 12)
+
+- **Qué escribió la IA:** La estructura inicial del script `carga/escenario.js` en `k6` y la plantilla de `docs/mediciones/informe.md`.
+- **Qué corrigió/decidió el equipo:**
+  - La hipótesis (`docs/mediciones/hipotesis.md`) se redactó antes de cualquier medición señalando el backend FastAPI con 1 worker.
+  - Al probar inicialmente `/ws/active-service` con `k6`, el servidor devolvió `403`, por lo que se ajustó el script a `GET /health` manteniendo los `500 VUs` y el umbral `p(95) < 500 ms` del escenario.
+  - Se ejecutaron manualmente las 3 corridas del antes y 3 del después con `docker compose`, se ubicó el cuello de botella con `docker stats` y se aplicó una sola mejora (`--workers 4` en `compose.yaml`).
