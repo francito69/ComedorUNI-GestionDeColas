@@ -268,3 +268,12 @@ Codex encontró el PDF histórico del equipo en la carpeta superior, extrajo su 
 ## Conciliación con Docker y resiliencia de main
 
 Codex combinó los avances con c21828c en una copia aislada, sin commits ni publicación. Conservó Compose/Dockerfile de raíz, el job de contenedores, SQL en hilos y las defensas RabbitMQ/PostgreSQL. Adaptó los tests al respaldo Redis y corrigió una llamada del worker a get_turnos_a_notificar, función inexistente que abortaba el ciclo. Completó el montaje de la migración 002 y el paso de configuración JWT de Menú al Compose local. La suite combinada terminó con 84 pruebas aprobadas y cuatro contratos cumplidos en PostgreSQL aislado. No repitió las mediciones Docker del Lab 11: ese runtime sigue sin estar disponible.
+
+
+---
+
+## Semana 13 — Inventario de deuda técnica (Lab 13)
+
+- **Qué salida se le dio a la IA:** Se le entregaron los 245 hallazgos crudos de `ruff` (`docs/deuda/analisis/ruff.json`), la salida de `radon cc` cruzada con `git log` (`docs/deuda/puntos-calientes.csv`) y el reporte de `medir_acoplamiento.py` (`docs/acoplamiento/2026-11-28.md`).
+- **Qué agrupó la IA:** Agrupó los hallazgos repetitivos de `ruff` en un solo ítem de deuda de estilo/limpieza y propuso priorizar primero los puntos calientes de `colas/`.
+- **Qué descartó/corrigió el equipo:** Se descartó priorizar los 245 avisos cosméticos de `ruff` al inicio del backlog y se colocó en primer lugar el fallo real `get_turnos_a_notificar` en `colas/worker.py` (confirmado en logs de Docker) por tener el mayor interés (`6 h/mes`) y menor costo (`1.5 h`).
