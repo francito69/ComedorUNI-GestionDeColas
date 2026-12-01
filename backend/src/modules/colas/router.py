@@ -9,6 +9,7 @@ from ...shared.db import db_conn
 from ...shared.rabbitmq import publish
 from ...shared.ws_bus import publish_to_session
 from ..identidad.redis_store import get_session
+from .domain.casos_uso import RacionesAgotadas, TurnoDuplicado
 from .reasignacion import llamar_siguiente
 from .manager import active_service_manager, manager
 from .schemas import (
@@ -22,7 +23,7 @@ from .service import (
     confirmar_turno,
     get_raciones_max_turno_dia,
     get_turno_activo_por_codigo,
-    crear_turno,
+    reservar_turno,
     get_estudiante_id,
     get_turno_dia_id,
     get_turno_actual,
@@ -32,10 +33,8 @@ from .service import (
     get_turnos_dia_activos,
     get_turno_hoy_por_codigo,
     posicion_en_cola,
-    raciones_usadas,
     save_push_token,
     turno_asignado_de,
-    turno_existente,
 )
 
 router = APIRouter(prefix="/queue", tags=["queue"])
@@ -81,8 +80,8 @@ def register_push_token(data: PushTokenRequest = Body(...)):
 @router.post("/join", response_model=JoinQueueResponse)
 async def join_queue(data: JoinQueueRequest = Body(...)):
     respuesta, evento = await asyncio.to_thread(_unirse_a_la_cola, data)
-    # M5: registrar encolamiento. El turno ya está guardado: si RabbitMQ no
-    # responde, publish() lo deja pendiente y la respuesta no espera.
+    # La reserva ya está confirmada. Se espera al intento protegido de publicar;
+    # ante fallo se intenta respaldar el evento en Redis para su reenvío.
     await publish("turno.encolado", evento)
     return respuesta
 
@@ -103,19 +102,11 @@ def _unirse_a_la_cola(data: JoinQueueRequest) -> tuple[JoinQueueResponse, dict]:
     if not turno_dia_id:
         raise HTTPException(status_code=503, detail="El turno de hoy aún no fue habilitado por el administrador")
 
-    existente = turno_existente(estudiante_id, turno_dia_id)
-    if existente:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Ya tienes el turno #{existente['numero_turno']} ({existente['estado']})"
-        )
-
-    restantes = turno_dia["raciones_max"] - raciones_usadas(turno_dia_id)
-    if restantes <= 0:
-        raise HTTPException(status_code=400, detail="Se agotaron las raciones para este turno")
-
-
-    numero = crear_turno(estudiante_id, turno_dia_id)
+    try:
+        reserva = reservar_turno(estudiante_id, turno_dia_id)
+    except (RacionesAgotadas, TurnoDuplicado) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    numero = reserva.numero
     posicion = posicion_en_cola(turno_dia_id, numero)
 
     evento = {
@@ -131,7 +122,7 @@ def _unirse_a_la_cola(data: JoinQueueRequest) -> tuple[JoinQueueResponse, dict]:
         numero_turno=numero,
         tipo=turno_dia["tipo"],
         posicion=posicion,
-        raciones_restantes=restantes - 1,
+        raciones_restantes=reserva.raciones_restantes,
         mensaje=f"Eres el número {numero} en la cola de {turno_dia['tipo'].lower()}",
     )
     return respuesta, evento

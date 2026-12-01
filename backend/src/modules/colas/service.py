@@ -304,41 +304,15 @@ def get_raciones_max_turno_dia(turno_dia_id: int) -> int:
         conn.close()
 
 
+def reservar_turno(estudiante_id: int, turno_dia_id: int, conn=None):
+    from .domain.casos_uso import AsignarTurno
+    from .infraestructura.adaptador_postgres import RepositorioTurnosPostgres
+
+    return AsignarTurno(RepositorioTurnosPostgres(conn)).reservar(estudiante_id, turno_dia_id)
+
+
 def crear_turno(estudiante_id: int, turno_dia_id: int, conn=None) -> int:
-    """Calcula y crea el siguiente turno dentro de una transacción mutex sobre turno_dia."""
-    _conn = conn or get_db_conn()
-    try:
-        with _conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM turno_dia WHERE id = %s FOR UPDATE",
-                (turno_dia_id,),
-            )
-            if cur.fetchone() is None:
-                raise ValueError(f"turno_dia_id {turno_dia_id} no existe")
-
-            cur.execute(
-                """
-                SELECT COALESCE(MAX(numero_turno), 0) + 1
-                FROM turnos
-                WHERE turno_dia_id = %s
-                """,
-                (turno_dia_id,),
-            )
-            numero_generado = cur.fetchone()[0]
-
-            cur.execute(
-                """
-                INSERT INTO turnos (estudiante_id, turno_dia_id, numero_turno)
-                VALUES (%s, %s, %s) RETURNING numero_turno
-                """,
-                (estudiante_id, turno_dia_id, numero_generado),
-            )
-            numero = cur.fetchone()[0]
-        _conn.commit()
-        return numero
-    finally:
-        if conn is None:
-            _conn.close()
+    return reservar_turno(estudiante_id, turno_dia_id, conn).numero
 
 
 def posicion_en_cola(turno_dia_id: int, numero_turno: int) -> int:

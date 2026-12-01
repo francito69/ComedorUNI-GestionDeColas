@@ -2,13 +2,15 @@
 
 Estado aceptado, con implementación parcial (ver "Estado actual del código"), 10 de octubre de 2026.
 
+Revisión de implementación: 22 de noviembre de 2026. La reserva de raciones y la validación de duplicados están protegidas por el mismo bloqueo transaccional. Se verificaron con PostgreSQL real y solicitudes HTTP en proceso; la medición de rendimiento del despliegue completo sigue pendiente.
+
 ## Contexto
 
 El escenario de calidad #1, el de mayor prioridad, es este. Quedan 1 ración y 100 estudiantes piden turno al mismo tiempo, y el sistema tiene que darle el turno a uno solo y decirles a los otros 99 que ya no hay.
 
 Parece obvio, pero es fácil hacerlo mal. Si dos pedidos llegan casi juntos, los dos pueden ver "queda 1 ración" antes de que cualquiera la tome, y los dos terminan con turno. En la práctica, si el comedor tiene 200 almuerzos y se reparten 201 turnos, alguien hace su cola, llega a la ventanilla y no hay comida para él. Eso es justo lo que el sistema debería evitar.
 
-La ficha del sistema (`docs/ficha-del-sistema.md`, sección 9) ya lo marcaba como deuda, porque se hacía "contar e insertar" sin bloqueo. Desde entonces se agregó un `FOR UPDATE` en `crear_turno()`, pero no cubre todo el problema, como explicamos más abajo.
+La ficha del sistema (`docs/ficha-del-sistema.md`, sección 9) identificó como deuda la secuencia de contar e insertar sin bloqueo. La implementación actual lleva la comprobación de capacidad al caso de uso de dominio y realiza las lecturas y la inserción bajo el mismo bloqueo de PostgreSQL.
 
 A nuestro favor tenemos que todo vive en una sola base PostgreSQL y en un solo backend (ADR-002), así que podemos apoyarnos en las transacciones de la base de datos sin agregar infraestructura.
 
@@ -56,32 +58,43 @@ Usamos **`SELECT ... FOR UPDATE` sobre la fila de `turno_dia`** y hacemos **todo
 6. Si hay cupo, se inserta el turno y se hace commit.
 7. Recién después del commit se publica `turno.encolado` en RabbitMQ.
 
-El índice único parcial sobre `(estudiante_id, turno_dia_id)` para turnos activos (escenario 2) se queda como segunda red de seguridad contra turnos duplicados del mismo estudiante.
+El índice único parcial sobre `(estudiante_id, turno_dia_id)` de `backend/migrations/001_init.sql` es una segunda protección contra duplicados. Su definición debe estar aplicada en la base utilizada. Tanto este índice como la comprobación del dominio consideran todos los estados distintos de `CANCELADO`, incluido `ATENDIDO`.
 
 ## Estado actual del código
 
-Lo dejamos escrito para no engañarnos, la decisión está tomada pero el código todavía no la cumple del todo.
+El recorrido real es `POST /queue/join` en `backend/src/modules/colas/router.py` → `reservar_turno` en `service.py` → `AsignarTurno.reservar` en `domain/casos_uso.py` → puerto `RepositorioTurnos` en `domain/puertos.py` → `RepositorioTurnosPostgres` en `infraestructura/adaptador_postgres.py`.
 
-`crear_turno()` en `queues/service.py` sí hace el `FOR UPDATE`. El problema es que la revisión de raciones se hace **antes**, en `queues/router.py`, con `raciones_usadas()`, que usa otra conexión y no espera el bloqueo. Varios pedidos pueden pasar esa revisión al mismo tiempo y todos llegan a insertar, o sea que el problema del escenario 1 todavía puede pasar. Además, cuando no hay cupo hoy se responde `400` y no `409`.
+El adaptador bloquea la fila de `turno_dia` con `FOR UPDATE`. Con la misma conexión obtiene la capacidad efectiva del día (o la de configuración cuando la primera es nula), cuenta todos los turnos no cancelados, consulta el máximo histórico de numeración e inserta la reserva. El dominio rechaza la reserva si las raciones usadas alcanzan la capacidad. El siguiente número es `MAX(numero_turno) + 1`, incluidos los cancelados; cancelar libera capacidad sin reutilizar un número anterior.
 
-Lo que falta es mover los pasos 3 a 5 dentro de `crear_turno()` y sacar esa lógica del router, lo que de paso cierra uno de los puntos del ADR-002.
+Al salir correctamente del contexto de bloqueo, el adaptador hace commit. Ante una excepción, incluida `RacionesAgotadas`, hace rollback; cierra la conexión si la creó y conserva abierta una conexión proporcionada por el llamador. `_unirse_a_la_cola`, ejecutado por `join_queue` mediante `asyncio.to_thread`, traduce `RacionesAgotadas` a HTTP 409 y solo intenta publicar `turno.encolado` después de que la reserva haya terminado. `crear_turno` delega en el mismo recorrido. La búsqueda de inserciones en `backend/src` encontró únicamente la del adaptador.
+
+`AsignarTurno.reservar` consulta `RepositorioTurnos.tiene_turno` después de adquirir el bloqueo y antes de comprobar capacidad. El adaptador usa la misma conexión para buscar un turno no cancelado del estudiante en ese turno del día. Si existe, el dominio lanza `TurnoDuplicado`, el contexto hace rollback y el ayudante del router responde HTTP 409 sin publicar un encolamiento; la operación SQL permanece en un hilo. Se retiró la comprobación previa del router. Dos reservas que respeten este recorrido quedan serializadas; una inserción externa que omita el bloqueo todavía depende del índice único y no tiene traducción específica de su excepción SQL a HTTP 409.
+
+### Evidencia y límites
+
+- `backend/tests/test_asignar_turno.py`: última ración, rechazo sin insertar, cancelación sin reutilizar número, bloques independientes y concurrencia con repositorio en memoria.
+- `backend/tests/test_reserva_postgres.py`: orden de bloqueo, lecturas e inserción, commit y rollback mediante conexión simulada.
+- `backend/tests/test_reserva_endpoint.py`: respuesta HTTP 409 y ausencia de publicación por raciones agotadas o turno duplicado, con router real y dependencias simuladas.
+- `backend/tests/test_reserva_postgres_integracion.py`: cuatro casos ejecutados con PostgreSQL 18.4 real mediante `TEST_POSTGRES_DSN`. Incluyen capacidad y cancelación, duplicados concurrentes, 100 solicitudes HTTP en proceso por una ración y 20 solicitudes HTTP del mismo estudiante. Sesión y publicación están simuladas; hasta 16 reservas SQL compiten a la vez en la prueba HTTP.
+
+La [evidencia local](../arquitectura/evidencias-reserva/README.md) acredita integridad en esos casos controlados. No acredita latencia de red, Redis y RabbitMQ reales, arranque completo ni CI remota. La CI está preparada para PostgreSQL 15, pero su resultado remoto sigue sin comprobarse.
 
 ## Consecuencias
 
 ### Lo que ganamos
 
-Cuando arreglemos lo que falta en el código ya no se podrán dar más turnos que raciones, que es lo que pide el escenario 1.
+La comprobación de capacidad y la inserción se serializan por turno del día cuando todas las reservas pasan por este adaptador y respetan el mismo bloqueo.
 
-El estudiante sabe al toque si alcanzó o no.
+El estudiante recibe el resultado de la reserva en la respuesta HTTP.
 
 No hay que instalar nada nuevo, PostgreSQL ya lo trae.
 
 ### Lo que perdemos o tenemos que cuidar
 
-En la hora punta los pedidos esperan su turno para entrar al bloqueo, con la cantidad de alumnos que tenemos no debería notarse pero no lo hemos probado con carga real.
+En hora punta las solicitudes del mismo turno del día esperan para adquirir el bloqueo. El impacto en latencia queda pendiente de medición con carga real.
 
-Si por un error una transacción se queda abierta y nunca suelta el bloqueo, nadie más puede sacar turno en ese horario, hoy `crear_turno()` no hace rollback cuando falla así que hay que agregarlo y ponerle un tiempo máximo de espera.
+El adaptador ya revierte la transacción ante excepciones. Todavía no configura un tiempo máximo de espera del bloqueo; una transacción retenida puede retrasar las demás reservas de ese turno del día.
 
-Los números de turno se pueden repetir si alguien cancela, porque el número sale de contar los turnos activos, todavía no decidimos cómo arreglarlo.
+La numeración histórica puede dejar huecos después de cancelaciones. Es deliberado: los números anteriores no se reutilizan.
 
-Si RabbitMQ está caído justo después de dar el turno, el estudiante igual tiene su turno pero el seguimiento no se entera, por ahora lo dejamos así.
+La reserva y la publicación no forman una transacción distribuida. Se conserva el publicador de main con timeout, reintentos de conexión, circuit breaker y respaldo de pendientes en Redis, más reenvío periódico. El router espera el intento protegido y el respaldo; no espera al consumidor M5. Este mecanismo reduce pérdidas, pero no elimina las ventanas entre commit y respaldo, la indisponibilidad de Redis, el límite de pendientes o la caída del proceso durante el reenvío. Véanse `docs/resiliencia.md` y el escenario 3. El límite de espera del broker no es una garantía medida de latencia HTTP total.

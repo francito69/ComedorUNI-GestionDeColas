@@ -251,25 +251,20 @@ Laboratorio "Un comando, y después romperlo". Asistente: Claude Code.
 * **Qué decide y debe sustentar el equipo:** qué dependencia se rompe, la hipótesis escrita antes de cada falla, la lectura de los resultados y los números del circuito (`docs/resiliencia.md`, sección "Valores elegidos"). La IA propuso valores con su motivo; el equipo tiene que poder defenderlos o cambiarlos.
 * **Nota:** igual que en la semana 9, la IA se usó más allá de la plomería (también en el código del patrón y en la corrida del experimento), y se deja registrado.
 
+# Bitácora de uso de IA — Correcciones de Entrega 1
 
----
+**Herramienta:** Codex. **Fecha:** 22 de noviembre de 2026.
 
-## Semana 12 — Medición de rendimiento y mejora (Lab 12)
+Por solicitud del usuario, Codex revisó las observaciones y realizó avances separados. Preparó y verificó las reglas de capacidad y reserva única en el dominio bajo bloqueo transaccional, cobertura HTTP 409 sin publicación, contratos que prohíben `domain -> shared`, y actualizaciones de escenarios, ADR, C4, README e inventario de reglas. Los commits se crearon únicamente cuando el usuario los solicitó.
 
-- **Qué escribió la IA:**
-  - El esqueleto inicial del script `carga/escenario.js` en `k6` para conexiones WebSocket y la estructura de tablas de `docs/mediciones/informe.md`.
-- **Qué corrigió y decidió el equipo:**
-  - La hipótesis en `docs/mediciones/hipotesis.md` fue definida por el equipo antes de cualquier medición (cuello de botella en el único worker de `uvicorn` del backend FastAPI).
-  - Se ajustó `carga/escenario.js` agregando el header `Origin` para pruebas locales y se ejecutaron las 3 corridas reales antes y después en Docker Desktop + `k6 v2.4.0`.
-  - La lectura de los números, la explicación del porqué la mejora (`--workers 4`) redujo el `p95` de `~2.8 s` a `~898 ms` sin alcanzar aún el umbral `< 500 ms`, y la decisión final en `docs/mediciones/informe.md` fueron redactadas a partir de los resultados observados.
+La IA validó y exportó el DSL con Structurizr y renderizó las figuras con PlantUML; también revisó visualmente las vistas. Corrigió las instrucciones de entorno y los enlaces históricos sin atribuirles pruebas de arranque completas que no se ejecutaron.
 
+En la verificación con PostgreSQL 18.4 se creó un cluster nuevo, accesible solo por loopback y detenido al terminar. Codex implementó y ejecutó cuatro casos de reserva real, incluidos 100 pedidos HTTP en proceso por una ración y 20 del mismo estudiante. La sesión y la publicación se simularon. El resultado final fue 76 pruebas aprobadas, ninguna omitida y cuatro contratos cumplidos; los logs y hashes están en [evidencias-reserva](arquitectura/evidencias-reserva/README.md). Preparó el workflow para PostgreSQL 15, sin afirmar una ejecución remota.
 
----
+Codex encontró el PDF histórico del equipo en la carpeta superior, extrajo su texto, renderizó y revisó páginas relevantes y contrastó el commit declarado y la tabla 6.2 con Git. Preparó [correcciones por página](informe/revision-entrega-1.md) sin modificar el PDF original ni atribuir una nueva entrega al equipo.
 
-## Semana 12 — Medición de carga y mejora (Lab 12)
+**Límites y revisión crítica:** No se aceptaron como evidencia las promesas de cero eventos perdidos, métricas WebSocket sin medición, una publicación fire-and-forget cuando el router usa await, ni la afirmación de que el dominio no estaba conectado en dfdb81d. Se distinguió conexión histórica de ubicación incorrecta de las reglas. No se inventaron responsables, motivos del revert ni dueños de cuentas heredadas. Siguen pendientes el acceso al remoto, el arranque completo, las mediciones entre réplicas y las confirmaciones del equipo. La revisión final humana de los cambios y de la nueva edición del informe queda pendiente.
 
-- **Qué escribió la IA:** La estructura inicial del script `carga/escenario.js` en `k6` y la plantilla de `docs/mediciones/informe.md`.
-- **Qué corrigió/decidió el equipo:**
-  - La hipótesis (`docs/mediciones/hipotesis.md`) se redactó antes de cualquier medición señalando el backend FastAPI con 1 worker.
-  - Al probar inicialmente `/ws/active-service` con `k6`, el servidor devolvió `403`, por lo que se ajustó el script a `GET /health` manteniendo los `500 VUs` y el umbral `p(95) < 500 ms` del escenario.
-  - Se ejecutaron manualmente las 3 corridas del antes y 3 del después con `docker compose`, se ubicó el cuello de botella con `docker stats` y se aplicó una sola mejora (`--workers 4` en `compose.yaml`).
+## Conciliación con Docker y resiliencia de main
+
+Codex combinó los avances con c21828c en una copia aislada, sin commits ni publicación. Conservó Compose/Dockerfile de raíz, el job de contenedores, SQL en hilos y las defensas RabbitMQ/PostgreSQL. Adaptó los tests al respaldo Redis y corrigió una llamada del worker a get_turnos_a_notificar, función inexistente que abortaba el ciclo. Completó el montaje de la migración 002 y el paso de configuración JWT de Menú al Compose local. La suite combinada terminó con 84 pruebas aprobadas y cuatro contratos cumplidos en PostgreSQL aislado. No repitió las mediciones Docker del Lab 11: ese runtime sigue sin estar disponible.

@@ -117,3 +117,13 @@ La lección: un timeout mal puesto puede ser peor que ninguno. Es la misma idea 
 | RabbitMQ (`stop`) | _equipo_ | `/join` de 4 a 19 s; 0 de 20 eventos, perdidos en silencio | `/join` ~2.2 s y 0.01 s con el circuito abierto; 20 de 20 eventos entregados |
 | RabbitMQ (`pause`) | _equipo_ | `/join` colgado para siempre; el turno se crea igual → 409 al reintentar | `/join` de 2.1 a 3.1 s y 0.01 s con el circuito abierto; 10 de 10 eventos |
 | Postgres (`stop`) | _equipo_ | 500 o colgado, y **todo** el backend congelado (hasta `/ping`) | 503 limpio y nada colgado; `/ping` en 0.03 s; las primeras pagan ~12 s hasta que abre el circuito |
+
+## Conciliación de Entrega 1 con c21828c
+
+La revisión conserva las mediciones anteriores como resultados históricos del equipo, sin declararlas repetidas. El router mantiene las operaciones SQL en hilos y ahora delega capacidad y reserva única al dominio bajo el bloqueo del adaptador. Ante conflicto devuelve HTTP 409 sin invocar al publicador.
+
+Se mantienen timeout, reintentos de conexión, circuit breaker, confirmación del broker y respaldo/reenvío por Redis. El `await publish` espera el intento protegido y, ante fallo, el respaldo: el límite al broker no es un límite medido de la respuesta HTTP completa.
+
+El respaldo no es outbox transaccional. Quedan ventanas entre commit y guardado, ante indisponibilidad de Redis, al exceder 10 000 pendientes y si un proceso cae después de RPOP. Las entregas pueden repetirse si se perdió una confirmación; la idempotencia de M5 no equivale a exactamente una vez para cualquier consumidor. Estas limitaciones acotan las afirmaciones anteriores de entrega garantizada.
+
+La prueba del worker detectó una referencia a `get_turnos_a_notificar`, que no existe en el servicio. Se retiró ese bloque inválido, conservando cancelación y reasignación en hilos. La evidencia conciliada está en [evidencias-reserva](arquitectura/evidencias-reserva/README.md); una prueba simulada del ciclo no acredita de nuevo el experimento Docker.

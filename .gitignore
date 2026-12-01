@@ -26,3 +26,4 @@ SW708-Informe-de-referencia-Entrega1.pdf
 .DS_Store
 .env.prod
 *.egg-info/
+!/frontend/src/.env.example

@@ -8,6 +8,7 @@ type = forbidden
 source_modules =
     backend.src.modules.colas.domain
 forbidden_modules =
+    backend.src.shared
     backend.src.modules.colas.infraestructura
     backend.src.modules.oferta.menu.adaptadores
     fastapi
@@ -24,6 +25,7 @@ type = forbidden
 source_modules =
     backend.src.modules.oferta.menu.domain
 forbidden_modules =
+    backend.src.shared
     backend.src.modules.oferta.menu.adaptadores
     fastapi
     starlette

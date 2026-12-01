@@ -1,131 +1,96 @@
-Este documento define los escenarios de calidad para el sistema ComedorUNI, estructurados según la norma **ISO/IEC 25010:2023**, especificando de forma explícita las seis partes requeridas para cada atributo crítico del sistema.
+# Escenarios de calidad — ComedorUNI
 
-Se escribieron cinco escenarios a propósito de que no todos apunten a lo mismo: el sistema no solo tiene que responder rápido, también tiene que no perder cupos, no dejar que un estudiante se cuele con dos turnos, no perder eventos si algo se cae, y no arrastrar hoyos de seguridad en la configuración.
+Revisión: 22 de noviembre de 2026. Cada escenario distingue fuente, estímulo, artefacto, entorno, respuesta y medida; añade instrumento, responsable y evidencia. Las medidas son criterios de aceptación y requieren resultados de ejecución para considerarse verificadas.
 
----
+Los instrumentos son la selección técnica de esta revisión, sin atribuir su aprobación previa al equipo. Se identifican los scripts pendientes. Los nombres completos de quienes ejecutarán cada escenario requieren confirmación del equipo.
 
-# Escenarios de Calidad — ComedorUNI
+## 1. Adecuación funcional: asignación atómica de raciones
 
-## 1. Adecuación Funcional (Corrección Funcional)
+- **Fuente:** 100 estudiantes distintos con sesiones válidas.
+- **Estímulo:** Solicitan `POST /queue/join` simultáneamente cuando queda una ración en el mismo turno del día.
+- **Artefacto:** Router y servicio de `backend/src/modules/colas`, `domain/casos_uso.py`, `domain/puertos.py`, `infraestructura/adaptador_postgres.py` y PostgreSQL.
+- **Entorno:** Servicio habilitado y dentro de su horario, estudiantes registrados sin reserva previa, PostgreSQL operativo y una ración disponible en una base de pruebas con estado inicial conocido.
+- **Respuesta:** El dominio comprueba capacidad e inserta bajo el mismo bloqueo `FOR UPDATE` del turno del día. Una solicitud recibe HTTP 200 y las otras 99 reciben HTTP 409 por raciones agotadas.
+- **Medida:** Una reserva nueva, ninguna ración sobreasignada y ningún número de turno duplicado. El total de turnos no cancelados no supera la capacidad efectiva del día.
+- **Instrumento:** `pytest`, `TestClient` y `ThreadPoolExecutor` con barrera de inicio de 100 solicitudes HTTP en proceso; reserva y consulta final mediante `psycopg2` real. Se limita a 16 reservas SQL en curso para respetar la capacidad de conexiones del entorno de pruebas.
+- **Responsable:** Pendiente de asignación nominal por el equipo.
+- **Decisión:** [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md): bloqueo por turno del día, comprobación en dominio y una sola conexión para leer e insertar; publicación posterior al commit.
+- **Evidencia actual:** Las pruebas de memoria y del cursor simulado se complementan con `test_reserva_postgres_integracion.py`, ejecutado contra PostgreSQL 18.4 real: capacidad 5 con 20 reservas, liberación por cancelación y 100 solicitudes HTTP por una ración (una respuesta 200, 99 respuestas 409 y una publicación). Sesión, selección de servicio y publicación se simulan; no es una prueba de red, login real ni entrega a RabbitMQ. Véase [evidencia de reserva](arquitectura/evidencias-reserva/README.md).
 
-### Escenario 1: Asignación atómica de cupos en concurrencia masiva
+## 2. Adecuación funcional: integridad de la regla de reserva única
 
-* **Fuente:** Estudiantes concurrentes.
-* **Estímulo:** 100 estudiantes envían una solicitud de turno simultáneamente cuando solo resta 1 ración disponible en el bloque actual.
-* **Artefacto:** Módulo de asignación de turnos (`router.py`, `service.py`) y base de datos PostgreSQL.
-* **Entorno:** Operación normal en hora pico durante la apertura del proceso de reserva de raciones.
-* **Respuesta:** El sistema ejecuta la validación de capacidad y la reserva dentro de una transacción atómica con bloqueo de filas (`FOR UPDATE`), asignando el último turno a exactamente una solicitud y rechazando las 99 restantes con un código de estado HTTP `409 Conflict` o `422 Unprocessable Entity`.
-* **Medida:** Exactamente 0 raciones asignadas por encima del límite máximo del servicio y 0 números de turno duplicados generados en la base de datos.
-* **Instrumento:** Script de carga con `k6` o Locust que envía las 100 solicitudes simultáneas, seguido de una consulta SQL sobre PostgreSQL que verifica que solo se asignó una ración y que no hay turnos duplicados. Lo ejecuta el equipo de QA o el responsable de pruebas de rendimiento.
+- **Fuente:** Un estudiante con sesión válida.
+- **Estímulo:** Envía 20 solicitudes simultáneas a `POST /queue/join` con el mismo `sid` para el mismo turno del día.
+- **Artefacto:** `AsignarTurno.reservar`, el puerto `RepositorioTurnos.tiene_turno`, sus adaptadores, el router de Colas y el índice `idx_turnos_activo` de `backend/migrations/001_init.sql`.
+- **Entorno:** Servicio habilitado y dentro de su horario, al menos 20 raciones disponibles y ninguna reserva previa del estudiante. Colas autentica mediante sesión por `sid` en Redis, no mediante JWT.
+- **Respuesta:** Después de bloquear el turno del día, el dominio comprueba si existe un turno no cancelado del estudiante. Solo la primera reserva se guarda; las demás generan `TurnoDuplicado`, rollback y HTTP 409 sin publicar un encolamiento exitoso.
+- **Medida:** Una respuesta HTTP 200, 19 respuestas HTTP 409 y exactamente un turno no cancelado del estudiante en ese bloque. La regla incluye `ESPERANDO`, `LLAMADO` y `ATENDIDO`; permite reservar de nuevo tras cancelar y en otro turno del día.
+- **Instrumento:** `pytest`, `TestClient`, barrera de inicio y `ThreadPoolExecutor` para 20 solicitudes en proceso, con reserva y consulta final en PostgreSQL real. La integración completa con sesión Redis y RabbitMQ sigue pendiente.
+- **Responsable:** Pendiente de asignación nominal por el equipo.
+- **Decisión:** [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md): validar duplicados bajo el mismo bloqueo que la capacidad; conservar el índice único parcial como protección adicional.
+- **Evidencia actual:** Además de las pruebas de memoria, rollback y conflictos HTTP, se ejecutaron `test_mismo_estudiante_concurrente_en_postgres` y el caso HTTP del mismo estudiante: una reserva, 19 conflictos y una publicación. PostgreSQL es real; sesión y publicación se simulan. La tabla mínima no tiene índice único por estudiante, por lo que el resultado verifica el bloqueo y la regla del dominio, sin depender de ese índice. Véase [evidencia de reserva](arquitectura/evidencias-reserva/README.md).
 
+Este escenario mide integridad de una regla de negocio con credenciales válidas. La autenticación y la resistencia a accesos no autorizados requieren pruebas separadas de seguridad.
 
----
+## 3. Fiabilidad: degradación y reenvío ante fallos de RabbitMQ
 
-## 2. Seguridad (Integridad y Autenticación)
+- **Fuente:** Caída o lentitud del broker RabbitMQ.
+- **Estímulo:** Falla o vence el intento de publicación de un evento de turno después del commit en PostgreSQL.
+- **Artefacto:** `shared/rabbitmq.py`, el router y worker de Colas, la lista Redis `rabbitmq:eventos_pendientes` y `reenviar_pendientes_loop` iniciado en `main.py`.
+- **Entorno:** PostgreSQL y Redis operativos, capacidad de pendientes no agotada, backend activo y RabbitMQ temporalmente no disponible. El circuito es local a cada proceso.
+- **Respuesta:** La reserva permanece confirmada. El publicador limita el intento al broker, reintenta conexiones y utiliza circuit breaker. Ante fallo intenta guardar el evento en Redis y devuelve False; la tarea periódica intenta reenviarlo cuando vuelve el broker. El router espera este intento protegido y el respaldo, sin esperar a M5.
+- **Medida:** En pruebas controladas, timeout del intento al broker, ausencia de nuevas conexiones cuando el circuito está abierto, evento conservado en el respaldo simulado y reenvío posterior en orden. La caída simultánea de broker y respaldo debe registrar pérdida. La persistencia de negocio y entrega real a M5 requieren integración adicional; no se promete cero pérdidas ni recuperación inferior a diez segundos.
+- **Instrumento:** `pytest` con `test_resiliencia_rabbitmq.py`, `test_resiliencia_db.py` y `test_rabbitmq_fallos.py`. Para infraestructura real, `backend/scripts/experimento_resiliencia.py` con Compose y sus modos rabbitmq-stop, rabbitmq-pause y postgres-stop.
+- **Responsable:** Pendiente de confirmación nominal del equipo.
+- **Decisión:** Conservar el patrón integrado en main: timeout + reintentos de conexión + circuit breaker + pendientes Redis, documentado en [resiliencia](resiliencia.md). Complementa [ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md) y el commit de negocio previo a publicar de [ADR-003](adr/ADR-003-control-concurrencia-asignacion-turnos.md).
+- **Evidencia actual:** Las pruebas de main verifican timeout, circuito abierto, reenvío y retorno del pendiente a la cola si el broker sigue caído. Las pruebas conciliadas verifican respaldo del evento cancelado, pérdida si Redis también falla y continuidad del worker. La [evidencia de reserva](arquitectura/evidencias-reserva/README.md) distingue la ejecución conciliada de los experimentos históricos que reporta el equipo en `resiliencia.md`.
 
-### Escenario 2: Prevención de turnos duplicados por un mismo estudiante
+El respaldo Redis está implementado y no debe confundirse con la versión anterior que solo imprimía errores. Tampoco constituye outbox transaccional: puede perderse un evento entre commit y respaldo, si Redis falla, al exceder el máximo de 10 000 o si un proceso cae después de extraer un pendiente y antes de publicarlo. El reenvío puede duplicar una entrega cuya confirmación se perdió; M5 ignora conflictos de inserción, pero no se afirma entrega exactamente una vez para todos los consumidores. Los reintentos de arranque de consumidores son otro mecanismo.
 
-* **Fuente:** Estudiante autenticado o script malicioso.
-* **Estímulo:** Envío de dos o más peticiones HTTP POST simultáneas utilizando el mismo token JWT para solicitar un turno en el mismo bloque diario.
-* **Artefacto:** Base de datos PostgreSQL (índice único parcial sobre `estudiante_id` y `turno_dia_id`).
-* **Entorno:** Sesión activa con credenciales válidas.
-* **Respuesta:** La capa de persistencia intercepta el intento de inserción redundante mediante la restricción del índice único parcial, aborta la transacción secundaria y la API responde con un error explícito HTTP `409 Conflict`.
-* **Medida:** 0 estudiantes registrados con más de 1 turno en estado activo (`ESPERANDO` o `LLAMADO`) para un mismo bloque diario.
-* **Instrumento:** Colección de Postman ejecutada con Newman, o script `pytest`/`httpx`, que envía peticiones simultáneas con el mismo JWT y verifica la respuesta HTTP `409` y el estado final en PostgreSQL. Lo ejecuta el equipo de QA o el responsable de pruebas de seguridad.
+## 4. Eficiencia de desempeño: notificaciones WebSocket entre réplicas
 
+- **Fuente:** 500 clientes WebSocket con sesiones válidas, distribuidos entre tres réplicas del backend.
+- **Estímulo:** Una réplica modifica el estado de un turno y publica una notificación para un cliente conectado a otra réplica.
+- **Artefacto:** `backend/src/shared/ws_bus.py`, `modules/colas/manager.py`, los publicadores del router y worker y el listener iniciado por el `lifespan` de `main.py`.
+- **Entorno:** Tres réplicas tras un balanceador, Redis y PostgreSQL operativos, listeners suscritos antes del estímulo y conexiones estables durante la medición. El despliegue de prueba está pendiente de preparar.
+- **Respuesta:** La réplica emisora publica en Redis Pub/Sub; los listeners reciben el mensaje y el administrador local que conserva el socket lo entrega al destinatario.
+- **Medida:** Entrega del 100% de las notificaciones de prueba a los destinatarios conectados, con latencia individual menor a 500 ms desde la confirmación del cambio en PostgreSQL hasta la recepción. Registrar cantidad enviada y recibida, pérdidas y latencia máxima. Son metas pendientes de medición.
+- **Instrumento:** `k6` para mantener las 500 conexiones y recibir mensajes, acompañado de un coordinador que registre el instante de confirmación en PostgreSQL y correlacione cada cambio con su notificación. Los relojes de emisor y clientes deben estar sincronizados. El script, la instrumentación y los resultados todavía no existen en el repositorio.
+- **Responsable:** Pendiente de asignación nominal por el equipo.
+- **Decisión explícita documentada en esta revisión:** Redis Pub/Sub distribuye notificaciones entre procesos; los sockets permanecen en administradores locales. Es el mecanismo descrito en el [ADR-002](adr/ADR-002-estilo-arquitectonico-monolito-modular.md) para escalar WebSockets sin separar módulos en microservicios.
+- **Evidencia actual:** `publish_to_session`, `publish_broadcast` y `start_ws_bus_listener` están implementados en `shared/ws_bus.py`; el router y los workers usan el bus y `main.py` inicia un listener por proceso. Esto acredita el recorrido del código, sin demostrar 500 conexiones, tres réplicas ni el umbral de latencia.
 
----
+`backend/tests/test_ws_bus.py` verifica entrega dirigida solo a conexiones locales y difusión del estado del servicio, con cliente Redis y administradores simulados. Estas pruebas no miden escalamiento ni entrega entre procesos reales.
 
-## 3. Fiabilidad (Tolerancia a Fallos)
+Redis Pub/Sub no conserva mensajes para listeners desconectados. La meta del 100% corresponde a las condiciones controladas anteriores; no es una garantía ante caídas.
 
-### Escenario 3: Resiliencia del worker ante fallos en el broker de mensajería
+## 5. Seguridad: configuración de orígenes y dependencias
 
-* **Fuente:** Interrupción de infraestructura de red o caída del servicio RabbitMQ.
-* **Estímulo:** RabbitMQ se detiene o pierde conexión en el instante en que el worker de inactividad intenta publicar un evento de cancelación por turno expirado.
-* **Artefacto:** Worker de inactividad (`worker.py`) y componente de publicación de eventos (`publish()`).
-* **Entorno:** Sistema en ejecución continua con base de datos PostgreSQL operativa y RabbitMQ no disponible.
-* **Respuesta:** El backend no pierde el estado procesado en la base de datos, captura la excepción de red, registra el evento en una tabla de persistencia temporal (o cola local en memoria) y reintenta la publicación con un patrón de reintento exponencial hasta restablecer la comunicación.
-* **Medida:** 0% de eventos de cancelación perdidos y reconexión automática garantizada en menos de 10 segundos tras la disponibilidad de RabbitMQ.
-* **Instrumento:** Prueba de caos con Toxiproxy (o deteniendo el contenedor de RabbitMQ en Docker Compose) mientras un script de verificación revisa la tabla de auditoría de eventos en PostgreSQL contra los mensajes efectivamente entregados en RabbitMQ. La ejecuta el equipo de QA o el responsable de fiabilidad/DevOps.
+- **Fuente:** Revisión de seguridad antes del despliegue.
+- **Estímulo:** Auditoría de dependencias y solicitudes HTTP de navegador desde un origen permitido y otro ajeno a la lista de configuración.
+- **Artefacto:** `backend/requirements.txt`, dependencias instaladas, `frontend/src/package.json`, `package-lock.json`, CORS de `backend/src/main.py` y `frontend/src/constants/api.ts`.
+- **Entorno:** Instalación de pruebas equivalente al despliegue y lista explícita de orígenes permitidos. La configuración restrictiva está pendiente.
+- **Respuesta:** CORS permite el origen configurado y no autoriza al origen ajeno a leer respuestas desde el navegador. Las dependencias con vulnerabilidades altas o críticas se corrigen y vuelven a auditarse. Las URL de conexión y la fuente de configuración remota se administran por entorno.
+- **Medida:** Cero hallazgos altos o críticos en las versiones auditadas según los informes conservados; `Access-Control-Allow-Origin` correcto para el origen permitido y ausente para el ajeno, con preflight ajeno rechazado; ausencia de comodín CORS y de fuente remota fija fuera de la configuración por entorno. CORS no sustituye la autenticación ni impide llamadas de clientes ajenos al navegador.
+- **Instrumento:** `pip-audit -r backend/requirements.txt --format json`, `npm audit --json` desde `frontend/src` y `pytest` con `TestClient` para orígenes y preflight. Conservar las versiones resueltas y los informes. Las auditorías y pruebas específicas están pendientes y no forman parte del workflow actual.
+- **Responsable:** Pendiente de asignación nominal por el equipo.
+- **Decisión relacionada:** [ADR-001](adr/ADR-001-backend-url-configuration.md) recoge `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WS_URL` y la precedencia de caché/Gist. Documenta los límites actuales y no acredita el cumplimiento del escenario.
+- **Evidencia actual:** `main.py` mantiene `allow_origins=["*"]`; `backend/requirements.txt` tiene dependencias sin versiones exactas. `api.ts` usa valores de respaldo `EXPO_PUBLIC_*`, pero la caché y un Gist con URL fija pueden reemplazarlos al arrancar. `.github/workflows/ci.yml` ejecuta contratos y pruebas, sin auditorías. El escenario sigue pendiente.
 
+## Priorización y estado de verificación
 
----
+| Prioridad | Escenario | Impacto | Trabajo pendiente |
+| --- | --- | --- | --- |
+| 1 | Raciones | Alto: asignar reservas por encima de capacidad impide atender lo prometido. | Integración PostgreSQL y 100 solicitudes HTTP en proceso verificadas; falta recorrido completo con Redis, broker y despliegue real. |
+| 2 | Reserva única | Alto: un estudiante puede consumir varias raciones del mismo servicio. | Concurrencia PostgreSQL y HTTP en proceso verificadas; falta integración completa de sesión y mensajería. |
+| 3 | Fallo de RabbitMQ | Alto: el estado persistido puede no llegar a Seguimiento o Notificaciones. | Repetir el experimento real con la versión conciliada y evaluar las ventanas de pérdida del respaldo Redis. |
+| 4 | WebSockets entre réplicas | Medio: una notificación tardía o perdida deja información desactualizada. | Preparar despliegue e instrumentación y medir carga; el bus Redis ya existe. |
+| 5 | Configuración segura | Medio: CORS permisivo y dependencias sin auditar requieren corrección antes del despliegue. | Configurar orígenes, revisar configuración remota y ejecutar auditorías y pruebas. |
 
-## 4. Eficiencia de Desempeño (Escalabilidad y Comportamiento Temporal)
+Las prioridades 1 y 2 protegen reglas del servicio antes de medir rendimiento. La prioridad 3 conserva un riesgo de entrega aunque el estado permanezca en la base. Se mantiene el orden previo; un hallazgo crítico en una auditoría exige reevaluarlo antes del despliegue.
 
-### Escenario 4: Propagación de notificaciones en tiempo real bajo escalamiento horizontal
+## Seguimiento de la revisión cruzada del Equipo N.° 1
 
-* **Fuente:** Clientes móviles en espera de actualización del estado de la cola.
-* **Estímulo:** 500 conexiones WebSocket concurrentes solicitan el estado del turno mientras el backend escala a 3 réplicas en paralelo.
-* **Artefacto:** Administrador de WebSockets y coordinador Pub/Sub (Redis).
-* **Entorno:** Backend distribuido tras un balanceador de carga durante el despacho activo de turnos.
-* **Respuesta:** El evento de cambio de estado se publica a través del bus de mensajes Redis Pub/Sub, distribuyendo la notificación a la réplica del backend que sostiene la conexión del cliente final.
-* **Medida:** Latencia de entrega de la notificación WebSocket a los clientes móviles menor a 500 ms desde el cambio de estado en la base de datos, con una tasa de éxito del 100%.
-* **Instrumento:** Script de carga para WebSocket con `k6` o Artillery contra tres réplicas del backend y Redis, registrando el tiempo entre el cambio en la base de datos y la recepción del evento en el cliente. Lo ejecuta el equipo de QA o el responsable de rendimiento.
+La revisión anterior solicitó instrumentos concretos y responsables para los cinco escenarios. Se conserva ese hallazgo y se retira el veredicto de «los cinco pasan»: nombrar herramientas alternativas y roles genéricos no completaba la verificación.
 
-
----
-
-## 5. Mantenibilidad (Modificabilidad y Seguridad Operativa)
-
-### Escenario 5: Endurecimiento de la configuración de red y gestión de dependencias
-
-* **Fuente:** Auditoría de seguridad o pipeline de Integración Continua (CI/CD).
-* **Estímulo:** Ejecución de escáneres estáticos de vulnerabilidades (`pip-audit`, `npm audit`) y pruebas de origen de solicitudes HTTP.
-* **Artefacto:** Archivos `requirements.txt`, `package.json` y configuración CORS en `main.py`.
-* **Entorno:** Entorno de staging/pre-producción.
-* **Respuesta:** El backend restringe la política CORS especificando orígenes permitidos explícitos (eliminando `allow_origins=["*"]`), fija las versiones exactas de las librerías en `requirements.txt` y reemplaza la dirección ngrok hardcodeada en el frontend por una variable de entorno `API_URL`.
-* **Medida:** 0 vulnerabilidades de severidad Alta o Crítica detectadas en dependencias y 100% de la configuración de red gestionada por variables de entorno.
-* **Instrumento:** `pip-audit` y `npm audit` corriendo en el pipeline de CI/CD, más una prueba automatizada con `pytest` o una colección de Postman/Newman que comprueba que solo se aceptan los orígenes permitidos y que no queda una URL de ngrok fija. La ejecución corresponde al responsable de CI/CD o DevSecOps.
-
-
----
-
-## Priorización
-
-| # | Escenario | Impacto (qué pasa si no se cumple) | Dificultad (cuánto cuesta lograrlo) | Prioridad |
-|---|-----------|-------------------------------------|--------------------------------------|-----------|
-| 1 | Asignación atómica de cupos (Adecuación Funcional) | Alto — se rompe la regla de negocio central: se sirven más raciones de las que hay o se duplican turnos. Afecta a todos los estudiantes en la cola, no a uno solo. | Media — ya existe un camino conocido (transacción con `FOR UPDATE`), falta implementarlo bien. | **1** |
-| 2 | Prevención de turnos duplicados (Seguridad) | Alto — un estudiante con dos turnos activos le quita el cupo a otro y rompe la misma regla de raciones, solo que por la puerta de atrás. | Baja — es una restricción a nivel de base de datos (índice único parcial), no requiere tocar arquitectura. | **2** |
-| 3 | Resiliencia del worker ante caída de RabbitMQ (Fiabilidad) | Alto — un turno cancelado que no se propaga deja a otro estudiante esperando un cupo que ya no existe. | Alta — requiere manejo de reintentos y una tabla de auditoría que hoy no existe. | **3** |
-| 4 | Notificaciones en tiempo real bajo escalamiento (Eficiencia) | Medio — si falla, el estudiante ve el estado desactualizado pero puede refrescar o preguntar en el módulo. No rompe la asignación en sí. | Alta — implica coordinar WebSockets entre réplicas vía Redis Pub/Sub, algo que hoy vive solo en memoria local. | **4** |
-| 5 | Endurecimiento de CORS y dependencias (Mantenibilidad) | Medio — es un riesgo de seguridad real, pero no tumba el sistema en producción de un día para otro. | Baja — son cambios de configuración puntuales (variables de entorno, pinning de versiones). | **5** |
-
-**Por qué el primero es el primero:** la asignación atómica de cupos es la regla de negocio que le da sentido al sistema — si el comedor sirve más raciones de las que tiene, ComedorUNI deja de cumplir su propósito, sin importar qué tan rápido notifique o qué tan segura sea la configuración. El segundo lugar (prevención de turnos duplicados) casi empata en impacto porque ataca la misma regla de negocio desde otro ángulo, pero se prioriza justo después del primero porque es mucho más barato de resolver: es una restricción en la base de datos, no una reescritura de la lógica de asignación. Los siguientes dos (fiabilidad y eficiencia) importan porque afectan la experiencia del estudiante mientras espera su turno, y el último es una mejora de seguridad operativa importante pero que no rompe el uso diario del sistema si se pospone una semana más.
-
-# Revisión de escenarios de calidad — ComedorUNI
-
-*Equipo que revisa:* Equipo N.° 1
-
-La revisión aplica una sola pregunta a cada escenario: *¿Con qué instrumento concreto se mide esto, y quién lo va a correr?*
-
-## Observación 1 — Adecuación funcional: asignación atómica de cupos
-
-El escenario define correctamente el resultado esperado, pero no identifica el instrumento de medición ni quién ejecutará la prueba. Debe indicarse, por ejemplo, un *script de carga con k6 o Locust* que envíe las 100 solicitudes simultáneas y luego consulte PostgreSQL para verificar que solo se asignó una ración y que no existen turnos duplicados. La prueba debe ejecutarla el *equipo de QA o el responsable de pruebas de rendimiento*.
-
-
-## Observación 2 — Seguridad: prevención de turnos duplicados
-
-El escenario menciona el índice único parcial, pero no señala la herramienta que comprobará el comportamiento ante solicitudes simultáneas ni quién será responsable de ejecutarla. Debe utilizarse, por ejemplo, una *colección de Postman ejecutada con Newman o un script automatizado con pytest/httpx, usando el mismo JWT y verificando las respuestas HTTP 409 y el estado final en PostgreSQL. La prueba debe ejecutarla el **equipo de QA o el responsable de pruebas de seguridad*.
-
-
-## Observación 3 — Fiabilidad: fallos del broker RabbitMQ
-
-El escenario plantea reintentos y persistencia temporal, pero no concreta el instrumento para provocar la caída de RabbitMQ, medir la reconexión y comprobar que no se pierden eventos. Debe indicarse, por ejemplo, un *prueba de caos con Toxiproxy o Docker Compose, junto con un **script de verificación de eventos en PostgreSQL y RabbitMQ. La prueba debe ejecutarla el **equipo de QA o el responsable de fiabilidad/DevOps*.
-
-
-## Observación 4 — Eficiencia de desempeño: notificaciones WebSocket
-
-El escenario establece 500 conexiones y una latencia menor a 500 ms, pero no especifica con qué herramienta se abrirán las conexiones, se medirá la latencia ni quién realizará la ejecución. Debe utilizarse, por ejemplo, un *script de carga para WebSocket con k6 o Artillery, con tres réplicas del backend y Redis, registrando el tiempo entre el cambio en la base de datos y la recepción del evento. La prueba debe ejecutarla el **equipo de QA o el responsable de rendimiento*.
-
-
-## Observación 5 — Mantenibilidad y seguridad operativa: dependencias y CORS
-
-El escenario nombra pip-audit y npm audit, pero no indica quién ejecutará los escáneres ni con qué instrumento se verificará la configuración CORS y el uso de variables de entorno. Debe especificarse que el *pipeline de CI/CD* ejecutará pip-audit y npm audit, mientras una *prueba automatizada con pytest o una colección de Postman/Newman* comprobará que solo se aceptan orígenes permitidos y que no existe una URL ngrok fija. La ejecución corresponde al *responsable de CI/CD o DevSecOps*.
-
-
-## Veredicto de la revisión
-
-Los cinco escenarios describen medidas verificables, pero no todos identifican de forma completa el instrumento y el responsable de ejecución. Por ese motivo, *ningún escenario pasa todavía sin una aclaración explícita* de ambos elementos. La corrección mínima es agregar el instrumento concreto y el equipo o rol responsable dentro de cada escenario.
-
-**Corrección aplicada:** se agregó una línea `Instrumento` a cada uno de los cinco escenarios (arriba), con la herramienta concreta y el rol responsable, tomando lo ya acordado en las Observaciones 1–5 de esta revisión. Los cinco pasan.
+Se corrigieron los atributos de los escenarios 2 y 5, se eligieron instrumentos, se identificaron decisiones y evidencias y se separaron metas de comportamiento implementado. Siguen pendientes la asignación nominal de responsables, los scripts y ejecuciones indicados y la revisión de parámetros y límites del escenario 3 por el equipo. No se declara cerrada la observación del docente.
