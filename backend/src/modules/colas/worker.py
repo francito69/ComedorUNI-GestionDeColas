@@ -19,26 +19,29 @@ def _evento_base(payload: dict) -> dict:
     return {**payload, "timestamp": datetime.now().isoformat()}
 
 
+async def _notificar_cancelado(c: dict) -> None:
+    codigo       = c["codigo"]
+    turno_dia_id = c["turno_dia_id"]
+    print(f"[Queue] Turno cancelado por inactividad: {codigo}")
+    await publish_to_session(codigo, {
+        "type":    "cancelado",
+        "mensaje": "Tu turno fue cancelado por inactividad.",
+    })
+    await publish("turno.cancelado", _evento_base({
+        "evento":       "turno.cancelado",
+        "codigo":       codigo,
+        "push_token":   c.get("push_token"),
+        "turno_dia_id": turno_dia_id,
+    }))
+
+
 async def ejecutar_ciclo_inactividad() -> bool:
     if not await try_acquire("inactivity_worker", INTERVAL_SECONDS - 5):
         return False
     try:
         # ── Cancelar inactivos ─────────────────────────────────────────
-        cancelados = await asyncio.to_thread(cancelar_inactivos)
-        for c in cancelados:
-            codigo       = c["codigo"]
-            turno_dia_id = c["turno_dia_id"]
-            print(f"[Queue] Turno cancelado por inactividad: {codigo}")
-            await publish_to_session(codigo, {
-                "type":    "cancelado",
-                "mensaje": "Tu turno fue cancelado por inactividad.",
-            })
-            await publish("turno.cancelado", _evento_base({
-                "evento":      "turno.cancelado",
-                "codigo":      codigo,
-                "push_token":  c.get("push_token"),
-                "turno_dia_id": turno_dia_id,
-            }))
+        for c in await asyncio.to_thread(cancelar_inactivos):
+            await _notificar_cancelado(c)
 
         # ── Auto-llamar siguiente turno (grupo completo) ───────────────
         for turno_dia_id in await asyncio.to_thread(get_turno_dias_en_servicio):
