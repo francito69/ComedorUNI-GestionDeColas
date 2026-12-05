@@ -55,6 +55,11 @@ async def _notificar_llamado(turno_dia_id: int, llamado: dict) -> None:
 
 
 async def ejecutar_ciclo_inactividad() -> bool:
+    # Con --workers > 1 cada proceso corre su propia copia del loop.
+    # Solo el que gane el lock ejecuta este ciclo — si no, cancelaría y
+    # llamaría turnos por duplicado (uno por worker). TTL algo menor al
+    # intervalo para que, si el ganador muere, el lock ya haya expirado
+    # y cualquier otro pueda tomarlo en el siguiente ciclo.
     if not await try_acquire("inactivity_worker", INTERVAL_SECONDS - 5):
         return False
     try:
@@ -75,11 +80,6 @@ async def ejecutar_ciclo_inactividad() -> bool:
 async def inactivity_worker():
     while True:
         await asyncio.sleep(INTERVAL_SECONDS)
-        # Con --workers > 1 cada proceso corre su propia copia de este loop.
-        # Solo el que gane el lock ejecuta este ciclo — si no, cancelaría y
-        # llamaría turnos por duplicado (uno por worker). TTL algo menor al
-        # intervalo para que, si el ganador muere, el lock ya haya expirado
-        # y cualquier otro pueda tomarlo en el siguiente ciclo.
         await ejecutar_ciclo_inactividad()
 
 
