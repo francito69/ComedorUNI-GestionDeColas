@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 
 from ...shared.leader_lock import try_acquire
 from ...shared.rabbitmq import publish
@@ -15,7 +16,6 @@ ACTIVE_SERVICE_POLL_SECONDS = 15
 
 
 def _evento_base(payload: dict) -> dict:
-    from datetime import datetime
     return {**payload, "timestamp": datetime.now().isoformat()}
 
 
