@@ -35,6 +35,25 @@ async def _notificar_cancelado(c: dict) -> None:
     }))
 
 
+async def _notificar_llamado(turno_dia_id: int, llamado: dict) -> None:
+    codigo     = llamado["codigo"]
+    numero     = llamado["numero_turno"]
+    push_token = llamado["push_token"]
+    print(f"[Queue] Llamando turno #{numero} — alumno {codigo} — push_token: {push_token}")
+    await publish_to_session(codigo, {
+        "type":    "llamado",
+        "turno":   numero,
+        "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
+    })
+    await publish("turno.llamado", _evento_base({
+        "evento":       "turno.llamado",
+        "codigo":       codigo,
+        "numero_turno": numero,
+        "push_token":   push_token,
+        "turno_dia_id": turno_dia_id,
+    }))
+
+
 async def ejecutar_ciclo_inactividad() -> bool:
     if not await try_acquire("inactivity_worker", INTERVAL_SECONDS - 5):
         return False
@@ -46,24 +65,7 @@ async def ejecutar_ciclo_inactividad() -> bool:
         # ── Auto-llamar siguiente turno (grupo completo) ───────────────
         for turno_dia_id in await asyncio.to_thread(get_turno_dias_en_servicio):
             for llamado in await asyncio.to_thread(llamar_siguiente, turno_dia_id):
-                codigo     = llamado["codigo"]
-                numero     = llamado["numero_turno"]
-                push_token = llamado["push_token"]
-                print(f"[Queue] Llamando turno #{numero} — alumno {codigo} — push_token: {push_token}")
-
-                await publish_to_session(codigo, {
-                    "type":    "llamado",
-                    "turno":   numero,
-                    "mensaje": "¡Es tu turno! Confirma en los próximos 3 minutos.",
-                })
-
-                await publish("turno.llamado", _evento_base({
-                    "evento":       "turno.llamado",
-                    "codigo":       codigo,
-                    "numero_turno": numero,
-                    "push_token":   push_token,
-                    "turno_dia_id": turno_dia_id,
-                }))
+                await _notificar_llamado(turno_dia_id, llamado)
 
     except Exception as e:
         print(f"[Queue] Error en worker: {e}")
