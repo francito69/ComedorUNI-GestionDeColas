@@ -277,3 +277,42 @@ Codex combinó los avances con c21828c en una copia aislada, sin commits ni publ
 - **Qué salida se le dio a la IA:** Se le entregaron los 245 hallazgos crudos de `ruff` (`docs/deuda/analisis/ruff.json`), la salida de `radon cc` cruzada con `git log` (`docs/deuda/puntos-calientes.csv`) y el reporte de `medir_acoplamiento.py` (`docs/acoplamiento/2026-11-28.md`).
 - **Qué agrupó la IA:** Agrupó los hallazgos repetitivos de `ruff` en un solo ítem de deuda de estilo/limpieza y propuso priorizar primero los puntos calientes de `colas/`.
 - **Qué descartó/corrigió el equipo:** Se descartó priorizar los 245 avisos cosméticos de `ruff` al inicio del backlog y se colocó en primer lugar el fallo real `get_turnos_a_notificar` en `colas/worker.py` (confirmado en logs de Docker) por tener el mayor interés (`6 h/mes`) y menor costo (`1.5 h`).
+
+
+---
+
+## Semana 14 — Refactorización y pruebas de caracterización (Lab 14)
+
+**Fecha:** 5 de diciembre de 2026.  
+**Ítem atendido:** Ítem #1 de `docs/deuda.md` (`backend/src/modules/colas/worker.py`, Issue `#42`).
+
+### Qué se le pidió a la IA
+1. Proponer una costura mínima (*seam*) en `backend/src/modules/colas/worker.py` para poder ejecutar un ciclo de `inactivity_worker` y `active_service_worker` sin quedar atrapado en `while True`.
+2. Generar la primera tanda de pruebas de caracterización en `backend/tests/caracterizacion/test_worker_caracterizacion.py` siguiendo la receta de 5 pasos.
+3. Proponer casos borde para caracterizar `inactivity_worker()` y `active_service_worker()` antes de refactorizar (leyendo también `shared/rabbitmq.py`, `shared/leader_lock.py` y `shared/ws_bus.py` para no suponer comportamientos) y refactorizar `worker.py` en pasos cortos.
+
+### Qué propuso y qué se aceptó
+- **Aceptado (costura y base):** Extraer `ejecutar_ciclo_inactividad()` y `ejecutar_ciclo_servicio_activo()` en un commit previo mínimo (`948651e`), manteniendo intacta la lógica interna de ambos workers.
+- **Aceptado (pruebas base):** Aislamiento con `monkeypatch` y `AsyncMock` sobre `try_acquire`, `cancelar_inactivos`, `get_turno_dias_en_servicio`, `llamar_siguiente`, `active_service_payload`, `publish_to_session`, `publish` y `publish_broadcast` (`d514b08`, 10/10 pruebas en verde).
+- **Aceptado (casos borde — Claude Code, Benjamín):** Los casos 1–4, 6, 7 y 9–11 quedaron como pruebas en `backend/tests/caracterizacion/test_worker_caracterizacion.py` (commit `2270a90`). Los casos 4 (`KeyError` si falta `push_token`), 6 (corte en `publish_to_session`) y 7 (`try_acquire` fuera del `try`) fijan conducta defectuosa **tal como es hoy**; corregirla cambia el comportamiento y queda como deuda pendiente, fuera de este refactor.
+- **Aceptado (refactorización en pasos cortos):** 4 commits individuales (`51f5dfa`, `29aa0fd`, `c1f3375`, `59fcdf5`) extrayendo `_notificar_cancelado` y `_notificar_llamado`, moviendo `datetime` al inicio y reubicando el comentario del lock, manteniendo todas las pruebas en verde sin alterar valores esperados.
+
+| # | Caso borde propuesto | Conducta actual (verificada en el código) | Decisión |
+|---|---|---|---|
+| 1 | Lock en `False` | No consulta BD ni publica nada en ese ciclo | Aceptado |
+| 2 | Listas vacías | No publica nada, no falla | Aceptado |
+| 3 | Cancelado sin `push_token` | `c.get(...)` → evento con `push_token: None` | Aceptado |
+| 4 | Llamado sin `push_token` | `llamado["push_token"]` → `KeyError`; se pierden los llamados siguientes del ciclo | Aceptado |
+| 5 | Error en `publish` (RabbitMQ caído) | `rabbitmq.publish` nunca lanza: guarda el evento como pendiente | **Descartado** |
+| 6 | Error de Redis en `publish_to_session` a mitad de lista | Se cortan los avisos restantes y no se auto-llama a nadie en ese ciclo | Aceptado |
+| 7 | `try_acquire` lanza (Redis caído) | Está fuera del `try`: la excepción detiene el worker para siempre | Aceptado |
+| 8 | Error en `cancelar_inactivos` / `active_service_payload` | Se imprime y el bucle sigue | Ya cubierto por las pruebas base |
+| 9 | Rotación del lock en `active_service_worker` | Difunde el snapshot en cada ciclo aunque no cambie | Aceptado |
+| 10 | Varios días en servicio con varios llamados | Notifica a todos en orden, con su `turno_dia_id` | Aceptado |
+| 11 | TTL de los locks | 55 s (`inactivity_worker`) y 12 s (`active_service_worker`) | Aceptado |
+
+### Qué se corrigió y qué se rechazó (con motivo)
+- **Rechazado (refactor previo):** Reescribir `worker.py` completo o alterar los mensajes/campos de eventos (`turno.cancelado`, `turno.llamado`) antes de tener las pruebas de caracterización en verde, porque violaba la regla de caracterizar primero y refactorizar en pasos cortos sin cambiar el comportamiento observable.
+- **Descartado (Caso 5):** La IA propuso simular un fallo en `rabbitmq.publish` por intuición, pero al leer `shared/rabbitmq.py` se verificó que nunca lanza excepción (usa outbox de pendientes), así que no hay excepción que caracterizar.
+- **Descartado (`timestamp` exacto):** Solo se valida que exista y tenga formato ISO, porque depende del reloj.
+- **Corregido (entorno):** Se ejecutaron las pruebas en el entorno `.venv` del proyecto (con `backend/requirements-ci.txt` y `pytest-cov`) en lugar del Python global, verificando que las pruebas corren sin depender de Postgres/Redis/RabbitMQ activos.
