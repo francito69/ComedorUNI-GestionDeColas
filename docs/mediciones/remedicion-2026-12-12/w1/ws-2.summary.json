@@ -1,0 +1,107 @@
+{
+    "metrics": {
+        "data_sent": {
+            "count": 48194,
+            "rate": 1192.0474137563751
+        },
+        "iteration_duration": {
+            "p(90)": 40366.45557,
+            "p(95)": 40398.500085,
+            "avg": 16607.114341799996,
+            "min": 20.0201,
+            "med": 45.1941,
+            "max": 40428.0188
+        },
+        "iterations": {
+            "count": 500,
+            "rate": 12.367176554720245
+        },
+        "ws_msgs_received": {
+            "rate": 15.285830221634225,
+            "count": 618
+        },
+        "vus": {
+            "value": 206,
+            "min": 206,
+            "max": 206
+        },
+        "ws_sessions": {
+            "count": 500,
+            "rate": 12.367176554720245
+        },
+        "ws_connecting": {
+            "avg": 126.63554100000007,
+            "min": 19.5135,
+            "med": 45.0757,
+            "max": 427.5858,
+            "p(90)": 365.64070000000004,
+            "p(95)": 397.1686799999999
+        },
+        "ws_session_duration": {
+            "avg": 16607.014426600002,
+            "min": 20.0201,
+            "med": 45.1941,
+            "max": 40428.0188,
+            "p(90)": 40366.45557,
+            "p(95)": 40397.957254999994
+        },
+        "ws_sin_snapshot": {
+            "rate": 7.271899814175505,
+            "count": 294
+        },
+        "data_received": {
+            "count": 141522,
+            "rate": 3500.455120754237
+        },
+        "ws_broadcast_rx": {
+            "count": 412,
+            "rate": 10.190553481089482
+        },
+        "checks": {
+            "passes": 412,
+            "fails": 588,
+            "thresholds": {
+                "rate>0.99": true
+            },
+            "value": 0.412
+        },
+        "ws_snapshot_ms": {
+            "avg": 442.6407766990291,
+            "min": 35,
+            "med": 454.5,
+            "max": 779,
+            "p(90)": 717.5,
+            "p(95)": 746.5,
+            "thresholds": {
+                "p(95)<500": true
+            }
+        },
+        "vus_max": {
+            "min": 500,
+            "max": 500,
+            "value": 500
+        }
+    },
+    "root_group": {
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "handshake 101": {
+                "id": "612d6315ced588a60e29638017957425",
+                "passes": 206,
+                "fails": 294,
+                "name": "handshake 101",
+                "path": "::handshake 101"
+            },
+            "recibe snapshot": {
+                "name": "recibe snapshot",
+                "path": "::recibe snapshot",
+                "id": "5cfd42e9d3663220c658bb9fba2a76d9",
+                "passes": 206,
+                "fails": 294
+            }
+        },
+        "name": ""
+    }
+}

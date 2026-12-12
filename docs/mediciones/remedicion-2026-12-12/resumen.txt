@@ -1,0 +1,48 @@
+
+## w1 (procesos src.main: 1)
+
+http: corrida | p95 ms | p90 ms | med ms | req/s | error % | checks % | CPU backend med/pico %
+  1 | 110.5 | 21.3 | 2.1 | 478.2 | 2.51 | 97.49 | 32.79 / 41.98
+  2 | 84.3 | 27.7 | 2.7 | 484.9 | 2.41 | 97.59 | 28.1 / 56.0
+  3 | 101.7 | 43.9 | 3.6 | 487.1 | 2.38 | 97.62 | 33.01 / 54.0
+
+http_interna: corrida | p95 ms | p90 ms | med ms | req/s | error % | checks % | CPU backend med/pico %
+  1 | 75.8 | 31.8 | 2.7 | 486.6 | 0.00 | 100.00 | 25.05 / 38.15
+  2 | 76.2 | 32.5 | 3.5 | 486.9 | 0.00 | 100.00 | 27.66 / 34.7
+  3 | 66.3 | 39.2 | 2.4 | 484.5 | 0.00 | 100.00 | 29.36 / 44.5
+
+ws: corrida | snapshot p95 ms | snapshot med ms | connecting p95 ms | checks % | sin snapshot | broadcasts rx | reparto (analizar_ws) | CPU backend med/pico %
+  1 | 763 | 492 | 370.4534199999999 | 41.20 | 294 | 412 | TOTAL: 412 entregas, p50 6.1 ms, p95 15.6 ms, max 16.1 ms | 0.19 / 8.76
+  2 | 746.5 | 454.5 | 397.1686799999999 | 41.20 | 294 | 412 | TOTAL: 412 entregas, p50 7.2 ms, p95 18.5 ms, max 20.4 ms | 0.18 / 24.64
+  3 | 944.25 | 549 | 450.4283 | 41.20 | 294 | 618 | TOTAL: 618 entregas, p50 3.2 ms, p95 16.5 ms, max 19.2 ms | 0.2 / 24.25
+
+ws_interna: corrida | snapshot p95 ms | snapshot med ms | connecting p95 ms | checks % | sin snapshot | broadcasts rx | reparto (analizar_ws) | CPU backend med/pico %
+  1 | 1601.5999999999995 | 887 | 693.7186808 | 100.00 | 0 | 1500 | TOTAL: 1500 entregas, p50 12.8 ms, p95 25.9 ms, max 28.2 ms | None / None
+  2 | 1632.2999999999997 | 847 | 614.2116129499999 | 100.00 | 0 | 1500 | TOTAL: 1500 entregas, p50 9.4 ms, p95 17.7 ms, max 19.5 ms | None / None
+  3 | 1551.1 | 781.5 | 684.2491458499999 | 100.00 | 0 | 1000 | TOTAL: 1000 entregas, p50 11.4 ms, p95 29.7 ms, max 31.9 ms | None / None
+
+pico de CPU de los otros contenedores comedor-uni (http-2): {'comedor-uni-postgres-1': 5.82, 'comedor-uni-redis-1': 6.79, 'comedor-uni-rabbitmq-1': 185.94}
+
+## w4 (procesos src.main: 6)
+
+http: corrida | p95 ms | p90 ms | med ms | req/s | error % | checks % | CPU backend med/pico %
+  1 | 231.6 | 20.4 | 2.3 | 469.2 | 2.57 | 97.43 | 45.64 / 68.48
+  2 | 16.7 | 10.1 | 2.2 | 492.2 | 2.41 | 97.59 | 47.89 / 68.76
+  3 | 13.0 | 7.3 | 1.9 | 492.5 | 2.39 | 97.61 | 48.22 / 68.17
+
+http_interna: corrida | p95 ms | p90 ms | med ms | req/s | error % | checks % | CPU backend med/pico %
+  1 | 19.1 | 11.2 | 2.2 | 493.8 | 0.00 | 100.00 | 39.85 / 62.24
+  2 | 14.6 | 9.1 | 1.7 | 495.6 | 0.00 | 100.00 | 36.66 / 58.04
+  3 | 23.3 | 12.6 | 2.1 | 491.6 | 0.00 | 100.00 | 37.35 / 49.01
+
+ws: corrida | snapshot p95 ms | snapshot med ms | connecting p95 ms | checks % | sin snapshot | broadcasts rx | reparto (analizar_ws) | CPU backend med/pico %
+  1 | 447.6 | 322 | 317.77253 | 41.80 | 291 | 627 | TOTAL: 627 entregas, p50 4.4 ms, p95 19.0 ms, max 22.1 ms | 1.21 / 24.32
+  2 | 314.79999999999995 | 205 | 285.4575999999999 | 41.00 | 295 | 615 | TOTAL: 615 entregas, p50 1.4 ms, p95 10.3 ms, max 14.0 ms | 1.1 / 17.97
+  3 | 334 | 217 | 307.0397349999999 | 41.60 | 292 | 624 | TOTAL: 624 entregas, p50 0.8 ms, p95 3.6 ms, max 3.6 ms | 1.51 / 52.58
+
+ws_interna: corrida | snapshot p95 ms | snapshot med ms | connecting p95 ms | checks % | sin snapshot | broadcasts rx | reparto (analizar_ws) | CPU backend med/pico %
+  1 | 515.0999999999999 | 349.5 | 189.17212009999997 | 100.00 | 0 | 1500 | TOTAL: 1500 entregas, p50 2.7 ms, p95 7.3 ms, max 9.6 ms | None / None
+  2 | 672.05 | 459.5 | 337.4742768 | 100.00 | 0 | 1500 | TOTAL: 1500 entregas, p50 1.9 ms, p95 6.0 ms, max 8.7 ms | None / None
+  3 | 544.1999999999998 | 332.5 | 176.23849664999995 | 100.00 | 0 | 1500 | TOTAL: 1500 entregas, p50 2.5 ms, p95 4.2 ms, max 7.1 ms | None / None
+
+pico de CPU de los otros contenedores comedor-uni (http-2): {'comedor-uni-postgres-1': 6.8, 'comedor-uni-redis-1': 6.27, 'comedor-uni-rabbitmq-1': 277.66}

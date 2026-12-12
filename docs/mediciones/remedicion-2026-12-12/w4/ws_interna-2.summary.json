@@ -1,0 +1,103 @@
+{
+    "root_group": {
+        "checks": {
+            "handshake 101": {
+                "name": "handshake 101",
+                "path": "::handshake 101",
+                "id": "612d6315ced588a60e29638017957425",
+                "passes": 500,
+                "fails": 0
+            },
+            "recibe snapshot": {
+                "name": "recibe snapshot",
+                "path": "::recibe snapshot",
+                "id": "5cfd42e9d3663220c658bb9fba2a76d9",
+                "passes": 500,
+                "fails": 0
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    },
+    "metrics": {
+        "checks": {
+            "passes": 1000,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "ws_sessions": {
+            "count": 500,
+            "rate": 12.386495523638203
+        },
+        "ws_broadcast_rx": {
+            "rate": 37.15948657091461,
+            "count": 1500
+        },
+        "iteration_duration": {
+            "max": 40355.423096,
+            "p(90)": 40319.0939222,
+            "p(95)": 40338.6306768,
+            "avg": 40148.03827102196,
+            "min": 40020.089138,
+            "med": 40108.700362
+        },
+        "ws_snapshot_ms": {
+            "avg": 435.23,
+            "min": 38,
+            "med": 459.5,
+            "max": 732,
+            "p(90)": 651,
+            "p(95)": 672.05,
+            "thresholds": {
+                "p(95)<500": true
+            }
+        },
+        "ws_connecting": {
+            "avg": 146.88249243399994,
+            "min": 16.889206,
+            "med": 108.07644350000001,
+            "max": 354.93976,
+            "p(90)": 318.3013593,
+            "p(95)": 337.4742768
+        },
+        "ws_msgs_received": {
+            "count": 2000,
+            "rate": 49.54598209455281
+        },
+        "vus": {
+            "value": 500,
+            "min": 500,
+            "max": 500
+        },
+        "vus_max": {
+            "max": 500,
+            "value": 500,
+            "min": 500
+        },
+        "ws_session_duration": {
+            "avg": 40147.93383495796,
+            "min": 40019.984589,
+            "med": 40108.6018265,
+            "max": 40355.349801,
+            "p(90)": 40319.027332000005,
+            "p(95)": 40338.5445586
+        },
+        "data_sent": {
+            "count": 114960,
+            "rate": 2847.9030507948955
+        },
+        "data_received": {
+            "count": 424972,
+            "rate": 10527.827551343149
+        },
+        "iterations": {
+            "count": 500,
+            "rate": 12.386495523638203
+        }
+    }
+}

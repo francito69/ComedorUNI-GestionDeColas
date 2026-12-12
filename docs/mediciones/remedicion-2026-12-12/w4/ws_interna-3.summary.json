@@ -1,0 +1,103 @@
+{
+    "root_group": {
+        "checks": {
+            "handshake 101": {
+                "id": "612d6315ced588a60e29638017957425",
+                "passes": 500,
+                "fails": 0,
+                "name": "handshake 101",
+                "path": "::handshake 101"
+            },
+            "recibe snapshot": {
+                "name": "recibe snapshot",
+                "path": "::recibe snapshot",
+                "id": "5cfd42e9d3663220c658bb9fba2a76d9",
+                "passes": 500,
+                "fails": 0
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    },
+    "metrics": {
+        "iterations": {
+            "count": 500,
+            "rate": 12.430861534905302
+        },
+        "ws_msgs_received": {
+            "count": 2000,
+            "rate": 49.72344613962121
+        },
+        "ws_broadcast_rx": {
+            "count": 1500,
+            "rate": 37.292584604715906
+        },
+        "vus_max": {
+            "value": 500,
+            "min": 500,
+            "max": 500
+        },
+        "ws_session_duration": {
+            "min": 40033.430944,
+            "med": 40103.971516000005,
+            "max": 40197.796721,
+            "p(90)": 40158.066482300004,
+            "p(95)": 40176.640678649994,
+            "avg": 40106.25543957992
+        },
+        "data_received": {
+            "count": 424944,
+            "rate": 10564.840048177597
+        },
+        "checks": {
+            "passes": 1000,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "ws_sessions": {
+            "count": 500,
+            "rate": 12.430861534905302
+        },
+        "vus": {
+            "value": 500,
+            "min": 500,
+            "max": 500
+        },
+        "data_sent": {
+            "count": 114890,
+            "rate": 2856.3633634905405
+        },
+        "iteration_duration": {
+            "min": 40033.669886,
+            "med": 40104.015331999995,
+            "max": 40197.901311,
+            "p(90)": 40158.6285257,
+            "p(95)": 40176.742907249994,
+            "avg": 40106.34698804397
+        },
+        "ws_snapshot_ms": {
+            "avg": 338.104,
+            "min": 58,
+            "med": 332.5,
+            "max": 600,
+            "p(90)": 521.1,
+            "p(95)": 544.1999999999998,
+            "thresholds": {
+                "p(95)<500": true
+            }
+        },
+        "ws_connecting": {
+            "avg": 105.26409898199996,
+            "min": 30.988799,
+            "med": 103.392215,
+            "max": 197.054442,
+            "p(90)": 157.4274708,
+            "p(95)": 176.23849664999995
+        }
+    }
+}
