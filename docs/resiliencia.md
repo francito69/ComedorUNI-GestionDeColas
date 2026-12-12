@@ -15,15 +15,15 @@ El script crea estudiantes y sesiones de prueba, provoca la falla, dispara una o
 
 Entorno: Docker Desktop 29.9.2 en Windows 11, un worker de uvicorn, 10 peticiones en paralelo (5 en `pause`), tope del cliente de 30 s.
 
-## Hipótesis (antes de apagar nada)
+## Hipótesis
 
-> **Pendiente del equipo.** La guía pide que el equipo escriba aquí, *antes* de provocar la falla, qué cree que va a pasar. El único pronóstico previo registrado es el de la IA, al leer el código antes de la primera corrida: *"al apagar RabbitMQ, cada `publish` se queda reintentando y la petición que lo disparó se pone lenta"*. Escriban el suyo antes de volver a correr el experimento.
+> **Cuándo se escribió.** La guía pedía escribir la hipótesis *antes* de provocar la falla, y el equipo no lo hizo antes de la primera corrida (14-nov-2026). El único pronóstico previo registrado es el de la IA, al leer el código: *"al apagar RabbitMQ, cada `publish` se queda reintentando y la petición que lo disparó se pone lenta"*. La tabla siguiente se registró el 12-dic-2026, **después** de las corridas, y se reconstruyó solo a partir del código anterior al patrón (`publish()` que atrapa e imprime el error, sin timeout, y psycopg2 dentro de endpoints `async`), sin usar los resultados. No se presenta como previa.
 
-| Qué se apaga | Qué esperamos (equipo) |
-|---|---|
-| RabbitMQ (`stop`) | _completar_ |
-| RabbitMQ (`pause`) | _completar_ |
-| Postgres (`stop`) | _completar_ |
+| Qué se apaga | Qué esperamos (equipo) | ¿Se cumplió? |
+|---|---|---|
+| RabbitMQ (`stop`) | `/join` responde 200 porque `publish()` atrapa el error, pero cada petición paga el tiempo de la conexión fallida y el evento se pierde sin dejar rastro. | Sí |
+| RabbitMQ (`pause`) | Sin timeout, `/join` queda esperando al broker con el turno ya guardado en la base. | Sí |
+| Postgres (`stop`) | `/join` falla con 500, pero el resto del backend (`/ping` incluido) sigue respondiendo. | **No**: psycopg2 síncrono bloqueó el event loop y congeló todo el backend. |
 
 ## Antes del patrón (código original, medido el 14-nov-2026)
 
@@ -114,9 +114,9 @@ La lección: un timeout mal puesto puede ser peor que ninguno. Es la misma idea 
 
 | Qué se apagó | Qué esperábamos | Qué pasó de verdad | Qué cambió con el patrón |
 |---|---|---|---|
-| RabbitMQ (`stop`) | _equipo_ | `/join` de 4 a 19 s; 0 de 20 eventos, perdidos en silencio | `/join` ~2.2 s y 0.01 s con el circuito abierto; 20 de 20 eventos entregados |
-| RabbitMQ (`pause`) | _equipo_ | `/join` colgado para siempre; el turno se crea igual → 409 al reintentar | `/join` de 2.1 a 3.1 s y 0.01 s con el circuito abierto; 10 de 10 eventos |
-| Postgres (`stop`) | _equipo_ | 500 o colgado, y **todo** el backend congelado (hasta `/ping`) | 503 limpio y nada colgado; `/ping` en 0.03 s; las primeras pagan ~12 s hasta que abre el circuito |
+| RabbitMQ (`stop`) | 200, pero lento y con el evento perdido (ver "Hipótesis", registrada después) | `/join` de 4 a 19 s; 0 de 20 eventos, perdidos en silencio | `/join` ~2.2 s y 0.01 s con el circuito abierto; 20 de 20 eventos entregados |
+| RabbitMQ (`pause`) | `/join` colgado con el turno ya guardado | `/join` colgado para siempre; el turno se crea igual → 409 al reintentar | `/join` de 2.1 a 3.1 s y 0.01 s con el circuito abierto; 10 de 10 eventos |
+| Postgres (`stop`) | 500 en `/join`, el resto sigue respondiendo (no se cumplió) | 500 o colgado, y **todo** el backend congelado (hasta `/ping`) | 503 limpio y nada colgado; `/ping` en 0.03 s; las primeras pagan ~12 s hasta que abre el circuito |
 
 ## Conciliación de Entrega 1 con c21828c
 
