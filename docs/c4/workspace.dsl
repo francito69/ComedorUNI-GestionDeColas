@@ -1,104 +1,106 @@
-workspace "ComedorUNI" "Gestión de turnos del comedor universitario mediante colas virtuales" {
+workspace "ComedorUNI" "Turnos del comedor universitario con colas virtuales" {
 
     model {
-        estudiante = person "Estudiante" "Solicita turno para el comedor y hace seguimiento de su cola"
-        administrador = person "Administrador del comedor" "Configura bloques horarios, raciones y menú; supervisa la cola"
+        estudiante = person "Estudiante" "Pide y sigue su turno del comedor"
+        administrador = person "Administrador del comedor" "Configura horarios, raciones y menú"
 
-        portalAlumnos = softwareSystem "Portal Alumnos UNI" "alumnos.uni.edu.pe — login institucional y fuente de identidad: datos personales, cursos y foto vigente del estudiante" "Externo"
-        expoPush = softwareSystem "Expo Push Notification Service" "exp.host — entrega push notifications a los celulares de los estudiantes" "Externo"
+        portalAlumnos = softwareSystem "Portal Alumnos UNI" "Login institucional y datos del alumno" "Externo"
+        expoPush = softwareSystem "Expo Push Notification Service" "Entrega notificaciones push" "Externo"
 
-        comedoruni = softwareSystem "ComedorUNI" "Gestión de turnos del comedor universitario mediante colas virtuales" {
-            app_movil = container "Aplicación móvil" "Solicita turnos, confirma o cancela, verifica identidad por rostro y muestra el estado de la cola en tiempo real. Incluye un WebView embebido que navega Portal Alumnos UNI y extrae (scrapea) el HTML de login, cursos y datos personales" "TypeScript, React Native, Expo Router"
+        comedoruni = softwareSystem "ComedorUNI" "Turnos del comedor con colas virtuales" {
+            app_movil = container "Aplicación móvil" "Login por WebView, turno y cola en vivo" "TypeScript, React Native, Expo Router" "Móvil"
 
-            backend = container "Backend (API + Workers)" "Expone los casos de uso de sesión, verificación biométrica, colas, turnos, menú y configuración. El worker de expiración y los consumers de notificaciones/seguimiento corren como tareas asíncronas dentro de este mismo proceso, no como servicios aparte" "Python, FastAPI, Uvicorn" {
-                auth_comp = component "Autenticación y Sesión" "Recibe el HTML scrapeado del Portal Alumnos, lo parsea, valida identidad por rostro (DeepFace/Facenet) y administra la sesión por sid en Redis (no JWT)" "modules/identidad/router.py, service.py, redis_store.py, biometric.py"
-                turnos_comp = component "Router y Servicio de Turnos" "Adapta HTTP y WebSocket, valida sid y delega la reserva al caso de uso; conserva consultas y operaciones de estado en el servicio" "modules/colas/router.py, service.py, manager.py"
-                asignar_comp = component "AsignarTurno" "Reglas de capacidad y reserva única bajo bloqueo; calcula numeración histórica sin reutilizar cancelados" "modules/colas/domain/casos_uso.py"
-                puerto_comp = component "RepositorioTurnos" "Puerto abstracto del dominio: bloqueo, turno existente, disponibilidad, último número y guardado" "modules/colas/domain/puertos.py" "Puerto"
-                postgres_comp = component "RepositorioTurnosPostgres" "Implementa el puerto con FOR UPDATE, una conexión, commit y rollback" "modules/colas/infraestructura/adaptador_postgres.py"
-                memoria_comp = component "RepositorioTurnosMemoria" "Implementa el puerto con RLock; sustituto para pruebas, no persistencia de producción" "modules/colas/infraestructura/adaptador_memoria.py" "Pruebas"
-                ws_comp = component "Bus WebSocket" "Publica y escucha cambios entre procesos por Redis Pub/Sub; entrega mediante administradores locales" "shared/ws_bus.py"
-                publicador_comp = component "Publicador RabbitMQ resiliente" "Timeout, reintentos de conexion y circuit breaker; respaldo Redis y tarea de reenvio de pendientes" "shared/rabbitmq.py; main.py"
-                menu_http_comp = component "API de consulta de Menú" "GET /v1/menu: contrato HTTP, JWT, límite Redis, ETag y caché privada" "modules/oferta/menu/adaptadores/http.py, seguridad.py"
-                menu_domain_comp = component "ConsultarMenu y puertos" "Consulta el menú mediante RepositorioMenu y publica MenuConsultado mediante PublicadorEventos" "modules/oferta/menu/domain/consulta.py, eventos.py"
-                menu_postgres_comp = component "RepositorioMenuPostgres" "Implementa la consulta del menú con PostgreSQL" "modules/oferta/menu/adaptadores/postgres.py"
-                menu_eventos_comp = component "PublicadorEventosMemoria" "Entrega síncrona de MenuConsultado en el proceso; sin broker ni persistencia durable" "shared/eventos_memoria.py"
-                menu_historial_comp = component "HistorialConsultasMenu" "Registra consultas del menú en memoria mediante la suscripción configurada en la composición" "modules/seguimiento/consultas_menu.py; composicion_menu.py"
-                config_comp = component "Router de Configuración y Menú" "Endpoints de administrador: horarios y raciones por tipo de turno, alta/edición del menú del día" "modules/oferta/config/router.py; modules/oferta/menu/router.py, service.py"
-                worker_comp = component "Worker de Inactividad" "Tarea de fondo (asyncio, cada 60s) dentro del mismo proceso: cancela turnos LLAMADO sin confirmar en 3 min y dispara el auto-llamado del siguiente grupo" "modules/colas/worker.py"
-                reasignacion_comp = component "Reasignación" "Calcula y llama al siguiente grupo de turnos en espera (FIFO por lotes) cuando se libera un cupo" "modules/colas/reasignacion.py"
-                notificaciones_comp = component "Notificaciones (M4)" "Consume turno.llamado y turno.cancelado desde RabbitMQ y envía la push al estudiante" "modules/avisos/consumer.py; shared/push.py"
-                seguimiento_comp = component "Seguimiento (M5)" "Consume turno.encolado y turno.atendido desde RabbitMQ y registra el historial/auditoría en PostgreSQL" "modules/seguimiento/consumer.py, service.py"
+            backend = container "Backend (API + Workers)" "API REST/WebSocket; workers y consumers en el mismo proceso" "Python, FastAPI, Uvicorn" {
+                auth_comp = component "Autenticación y Sesión" "Parsea el HTML del portal, verifica el rostro y maneja la sesión sid" "modules/identidad/router.py, service.py, redis_store.py, biometric.py, estudiante_repo.py"
+                turnos_comp = component "Router y Servicio de Turnos" "Endpoints HTTP/WebSocket de la cola y estados del turno" "modules/colas/router.py, service.py, manager.py"
+                asignar_comp = component "AsignarTurno" "Reserva un turno único si quedan raciones" "modules/colas/domain/casos_uso.py"
+                puerto_comp = component "RepositorioTurnos" "Contrato del repositorio de turnos" "modules/colas/domain/puertos.py" "Puerto"
+                postgres_comp = component "RepositorioTurnosPostgres" "Implementa el puerto con FOR UPDATE" "modules/colas/infraestructura/adaptador_postgres.py"
+                memoria_comp = component "RepositorioTurnosMemoria" "Implementa el puerto en memoria (pruebas)" "modules/colas/infraestructura/adaptador_memoria.py" "Pruebas"
+                ws_comp = component "Bus WebSocket" "Reparte mensajes WebSocket entre procesos" "shared/ws_bus.py"
+                publicador_comp = component "Publicador RabbitMQ resiliente" "Publica eventos con reintentos, circuit breaker y respaldo" "shared/rabbitmq.py; main.py"
+                menu_http_comp = component "API de consulta de Menú" "GET /v1/menu con JWT, límite y ETag" "modules/oferta/menu/adaptadores/http.py, seguridad.py"
+                menu_domain_comp = component "ConsultarMenu y puertos" "Consulta el menú y emite MenuConsultado" "modules/oferta/menu/domain/consulta.py, eventos.py"
+                menu_postgres_comp = component "RepositorioMenuPostgres" "Lee el menú desde PostgreSQL" "modules/oferta/menu/adaptadores/postgres.py"
+                menu_eventos_comp = component "PublicadorEventosMemoria" "Entrega eventos en memoria, sin broker" "shared/eventos_memoria.py"
+                menu_historial_comp = component "HistorialConsultasMenu" "Guarda en memoria las consultas del menú" "modules/seguimiento/consultas_menu.py; composicion_menu.py"
+                config_comp = component "Router de Configuración y Menú" "Consulta y edita horarios, raciones y menú" "modules/oferta/config/router.py; modules/oferta/menu/router.py, service.py"
+                worker_comp = component "Worker de Inactividad" "Vence llamados de 3 min, llama al siguiente y difunde el estado" "modules/colas/worker.py; shared/leader_lock.py"
+                reasignacion_comp = component "Reasignación" "Llama al siguiente lote según cupos libres" "modules/colas/reasignacion.py"
+                notificaciones_comp = component "Notificaciones (M4)" "Envía push de turno llamado o cancelado" "modules/avisos/consumer.py; shared/push.py"
+                seguimiento_comp = component "Seguimiento (M5)" "Registra encolamientos y asistencias" "modules/seguimiento/consumer.py, service.py"
             }
 
-            base_datos = container "Base de datos" "Estudiantes, turnos, bloques horarios, raciones y menú" "PostgreSQL 15" "Base de datos"
-            cache_sesiones = container "Caché y sesiones" "Sesiones sid y limites; coordina WebSockets por Pub/Sub y guarda pendientes de eventos" "Redis 7" "Base de datos"
-            bus_eventos = container "Bus de eventos" "Transporta eventos de encolado, atención, llamado y cancelación de forma asíncrona" "RabbitMQ 3"
+            base_datos = container "Base de datos" "Estudiantes, turnos, horarios, menú e historial" "PostgreSQL 15" "Base de datos"
+            cache_sesiones = container "Caché y sesiones" "Sesiones, límites, locks, Pub/Sub y pendientes" "Redis 7" "Base de datos"
+            bus_eventos = container "Bus de eventos" "Eventos de turno asíncronos" "RabbitMQ 3" "Cola"
         }
 
         # Nivel 1 — contexto
-        estudiante -> comedoruni "Solicita turno, confirma o cancela, consulta el estado de su cola" "HTTPS / WebSocket"
-        administrador -> comedoruni "Configura bloques, raciones y menú; supervisa la cola del servicio" "HTTPS"
-        comedoruni -> portalAlumnos "El estudiante inicia sesión en un WebView embebido; la app extrae identidad, cursos y foto" "WebView / HTTPS"
-        comedoruni -> expoPush "Envía eventos de turno (llamado / cancelado)" "API REST / HTTPS"
-        expoPush -> estudiante "Entrega la notificación push" "Push"
+        estudiante -> comedoruni "Pide, confirma o cancela su turno" "HTTPS / WebSocket"
+        administrador -> comedoruni "Configura horarios, raciones y menú" "HTTPS"
+        comedoruni -> portalAlumnos "Lee datos del alumno vía WebView" "WebView / HTTPS"
+        comedoruni -> expoPush "Envía avisos de turno" "HTTPS"
+        expoPush -> estudiante "Notifica al celular" "Push"
 
         # Nivel 2 — contenedores
-        estudiante -> app_movil "Usa" "App móvil"
-        administrador -> app_movil "Usa" "App móvil"
-        app_movil -> backend "Solicita turno, confirma, cancela, consulta estado, envía HTML scrapeado y foto para verificación biométrica" "JSON / HTTPS + WebSocket"
-        app_movil -> portalAlumnos "Login del estudiante y lectura de su portal académico" "WebView / HTTPS"
-        backend -> base_datos "Lee y escribe turnos, bloques, raciones y menú" "SQL"
-        backend -> cache_sesiones "Guarda/lee la sesión por sid; publica y se suscribe a cambios de estado" "Redis Pub/Sub"
-        backend -> bus_eventos "Publica y consume eventos de turno" "AMQP"
-        backend -> expoPush "Envía la notificación push cuando procesa un evento de turno" "API REST / HTTPS"
+        estudiante -> app_movil "Usa"
+        administrador -> backend "Configura vía API /config" "JSON / HTTPS"
+        app_movil -> backend "Login, verificación facial y turno" "JSON / HTTPS + WebSocket"
+        app_movil -> portalAlumnos "Login y scraping de datos" "WebView / HTTPS"
+        backend -> base_datos "Lee y escribe datos" "SQL"
+        backend -> cache_sesiones "Sesiones, locks y Pub/Sub" "Redis"
+        backend -> bus_eventos "Publica y consume eventos" "AMQP"
+        backend -> expoPush "Envía push" "HTTPS"
 
         # Nivel 3 — componentes del Backend
-        app_movil -> auth_comp "Envía HTML scrapeado del portal y foto para verificación biométrica" "JSON / HTTPS"
-        app_movil -> turnos_comp "Solicita, confirma, cancela y consulta turnos" "JSON / HTTPS + WebSocket"
-        app_movil -> config_comp "Configura horarios y raciones; consulta y edita el menú existente" "JSON / HTTPS"
-        # API /v1/menu disponible; no se afirma consumo por la app móvil.
+        app_movil -> auth_comp "Envía HTML del portal y selfie" "JSON / HTTPS"
+        app_movil -> turnos_comp "Gestiona su turno" "JSON / HTTPS + WebSocket"
+        app_movil -> config_comp "Consulta el menú del día" "GET /menu"
+        administrador -> config_comp "Configura horarios, raciones y menú" "JSON / HTTPS"
+        # API /v1/menu disponible; la app todavía usa GET /menu.
         menu_http_comp -> menu_domain_comp "Invoca ConsultarMenu" "Python"
         menu_http_comp -> cache_sesiones "Limita solicitudes" "Redis"
-        menu_domain_comp -> menu_postgres_comp "Consulta mediante RepositorioMenu" "Puerto Python"
-        menu_postgres_comp -> base_datos "Lee menú, comidas y platos" "SQL"
-        menu_domain_comp -> menu_eventos_comp "Publica mediante PublicadorEventos" "Puerto Python"
-        menu_eventos_comp -> menu_historial_comp "Entrega MenuConsultado en el mismo proceso" "Callback Python"
+        menu_domain_comp -> menu_postgres_comp "Consulta el menú" "Puerto Python"
+        menu_postgres_comp -> base_datos "Lee menú y platos" "SQL"
+        menu_domain_comp -> menu_eventos_comp "Publica MenuConsultado" "Puerto Python"
+        menu_eventos_comp -> menu_historial_comp "Entrega el evento" "Callback Python"
 
-        auth_comp -> cache_sesiones "Crea y valida la sesión por sid" "Redis"
-        auth_comp -> base_datos "Registra al estudiante (upsert)" "SQL"
+        auth_comp -> cache_sesiones "Crea y valida sesiones" "Redis"
+        auth_comp -> base_datos "Registra al estudiante" "SQL"
 
-        turnos_comp -> asignar_comp "Invoca reservar mediante reservar_turno" "Python"
-        turnos_comp -> postgres_comp "Compone el caso de uso en service.reservar_turno" "Python"
-        asignar_comp -> puerto_comp "Depende solo del contrato del repositorio" "Python"
-        postgres_comp -> puerto_comp "Implementa" "Python / herencia"
-        memoria_comp -> puerto_comp "Implementa para pruebas" "Python / herencia"
-        postgres_comp -> base_datos "Bloquea turno_dia; comprueba, numera e inserta en una transacción" "SQL"
-        turnos_comp -> base_datos "Consultas y cambios de estado restantes; reserva vía caso de uso" "SQL"
-        turnos_comp -> ws_comp "Publica notificaciones de estado" "Python"
-        worker_comp -> ws_comp "Publica cancelaciones, llamados y estado del servicio" "Python"
-        ws_comp -> cache_sesiones "Publica y se suscribe a ws:session y ws:broadcast" "Redis Pub/Sub"
-        ws_comp -> turnos_comp "Entrega al administrador local de conexiones" "Callback Python"
-        turnos_comp -> cache_sesiones "Valida sid de cada petición" "Redis"
-        turnos_comp -> publicador_comp "Espera intento protegido de publicar eventos" "Python async"
-        turnos_comp -> reasignacion_comp "Invoca tras confirmar asistencia" "función interna"
+        turnos_comp -> asignar_comp "Reserva turno" "Python"
+        turnos_comp -> postgres_comp "Inyecta el adaptador" "Python"
+        asignar_comp -> puerto_comp "Usa" "Python"
+        postgres_comp -> puerto_comp "Implementa" "Herencia"
+        memoria_comp -> puerto_comp "Implementa" "Herencia"
+        postgres_comp -> base_datos "Bloquea, numera e inserta" "SQL"
+        turnos_comp -> base_datos "Consulta y cambia estados" "SQL"
+        turnos_comp -> ws_comp "Publica avisos de estado" "Python"
+        worker_comp -> ws_comp "Publica llamados y estado" "Python"
+        ws_comp -> cache_sesiones "Publica y escucha canales ws" "Redis Pub/Sub"
+        ws_comp -> turnos_comp "Entrega a sockets locales" "Callback Python"
+        turnos_comp -> cache_sesiones "Valida el sid" "Redis"
+        turnos_comp -> publicador_comp "Publica eventos de turno" "Python async"
+        turnos_comp -> reasignacion_comp "Llama al siguiente al confirmar o salir" "Python"
 
-        config_comp -> base_datos "Lee y escribe horarios, raciones y menú" "SQL"
+        config_comp -> base_datos "Lee y escribe horarios y menú" "SQL"
 
-        worker_comp -> base_datos "Lee turnos LLAMADO/ESPERANDO y cancela por inactividad" "SQL"
-        worker_comp -> publicador_comp "Publica turno.cancelado / turno.llamado" "Python async"
-        publicador_comp -> bus_eventos "Publica con confirmacion; reintenta conexiones" "AMQP"
-        publicador_comp -> cache_sesiones "Guarda y extrae pendientes para reenvio; hasta 10000 eventos" "Redis listas"
+        worker_comp -> base_datos "Cancela llamados vencidos" "SQL"
+        worker_comp -> cache_sesiones "Toma el lock del ciclo" "Redis"
+        worker_comp -> publicador_comp "Publica llamado y cancelado" "Python async"
+        publicador_comp -> bus_eventos "Publica con confirmación" "AMQP"
+        publicador_comp -> cache_sesiones "Respalda y reenvía pendientes" "Redis listas"
 
-        worker_comp -> reasignacion_comp "Invoca cada ciclo (60s) para auto-llamar al siguiente grupo" "función interna"
+        worker_comp -> reasignacion_comp "Llama al siguiente cada 60 s" "Python"
 
-        reasignacion_comp -> base_datos "Actualiza turnos ESPERANDO → LLAMADO por lote" "SQL"
+        reasignacion_comp -> base_datos "Pasa ESPERANDO a LLAMADO" "SQL"
 
-        bus_eventos -> notificaciones_comp "Entrega turno.llamado / turno.cancelado" "AMQP"
-        notificaciones_comp -> expoPush "Envía la notificación push" "API REST / HTTPS"
+        bus_eventos -> notificaciones_comp "turno.llamado / turno.cancelado" "AMQP"
+        notificaciones_comp -> expoPush "Envía push" "HTTPS"
 
-        bus_eventos -> seguimiento_comp "Entrega turno.encolado / turno.atendido" "AMQP"
-        seguimiento_comp -> base_datos "Registra el historial de eventos" "SQL"
+        bus_eventos -> seguimiento_comp "turno.encolado / turno.atendido" "AMQP"
+        seguimiento_comp -> base_datos "Guarda el historial" "SQL"
     }
 
     views {
@@ -109,11 +111,11 @@ workspace "ComedorUNI" "Gestión de turnos del comedor universitario mediante co
 
         container comedoruni "Contenedores" {
             include *
-            autoLayout lr
+            autoLayout lr 450 80
         }
 
         component backend "Componentes" {
-            include app_movil auth_comp turnos_comp config_comp worker_comp reasignacion_comp notificaciones_comp seguimiento_comp ws_comp publicador_comp base_datos cache_sesiones bus_eventos expoPush
+            include administrador app_movil auth_comp turnos_comp config_comp worker_comp reasignacion_comp notificaciones_comp seguimiento_comp ws_comp publicador_comp base_datos cache_sesiones bus_eventos expoPush
             autoLayout tb
         }
 
@@ -128,12 +130,24 @@ workspace "ComedorUNI" "Gestión de turnos del comedor universitario mediante co
         }
 
         styles {
-            element "Puerto" {
-                background #fff2cc
-                color #000000
+            element "Element" {
+                color #ffffff
             }
-            element "Pruebas" {
-                background #dddddd
+            element "Person" {
+                shape Person
+                background #08427b
+                color #ffffff
+            }
+            element "Software System" {
+                background #1168bd
+                color #ffffff
+            }
+            element "Container" {
+                background #438dd5
+                color #ffffff
+            }
+            element "Component" {
+                background #85bbf0
                 color #000000
             }
             element "Externo" {
@@ -142,6 +156,26 @@ workspace "ComedorUNI" "Gestión de turnos del comedor universitario mediante co
             }
             element "Base de datos" {
                 shape Cylinder
+            }
+            element "Cola" {
+                shape Pipe
+            }
+            element "Móvil" {
+                shape MobileDevicePortrait
+            }
+            element "Puerto" {
+                background #fff2cc
+                color #000000
+            }
+            element "Pruebas" {
+                background #dddddd
+                color #000000
+                border dashed
+            }
+            relationship "Relationship" {
+                thickness 2
+                color #707070
+                dashed false
             }
         }
     }
