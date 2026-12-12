@@ -30,7 +30,7 @@ Se extrajo el texto y se revisaron visualmente las páginas relevantes, incluida
 | ADR-001 | [docs/adr/ADR-001-backend-url-configuration.md](../adr/ADR-001-backend-url-configuration.md) |
 | ADR-002 | [docs/adr/ADR-002-estilo-arquitectonico-monolito-modular.md](../adr/ADR-002-estilo-arquitectonico-monolito-modular.md) |
 | ADR-003 | [docs/adr/ADR-003-control-concurrencia-asignacion-turnos.md](../adr/ADR-003-control-concurrencia-asignacion-turnos.md) |
-| Contratos y pruebas | [docs/arquitectura/README.md](../arquitectura/README.md) |
+| Contratos y pruebas | [docs/arquitectura.md](../arquitectura.md) |
 
 ## Tabla 6.2 reproducible
 

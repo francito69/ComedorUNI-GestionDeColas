@@ -4,7 +4,7 @@
 
 Se amplió la regla de arquitectura existente con **import-linter**, la misma herramienta que ya utilizaba el proyecto. El build comprueba que los dominios de Colas y Menú no dependan del framework ni de los adaptadores.
 
-La configuración se encuentra en [`.importlinter`](../../.importlinter). Se mantiene `include_external_packages = True` para que las restricciones incluyan paquetes externos.
+La configuración se encuentra en [`.importlinter`](../.importlinter). Se mantiene `include_external_packages = True` para que las restricciones incluyan paquetes externos.
 
 ## Reglas ampliadas
 
@@ -39,7 +39,7 @@ python -m pytest backend/tests/ -q
 
 ## Integración continua
 
-El workflow [`build`](../../.github/workflows/ci.yml) se ejecuta con cada `push` y `pull_request`, usando Python 3.11. Esta revisión añade un servicio efímero PostgreSQL 15 con healthcheck y `TEST_POSTGRES_DSN` para ejecutar los cuatro casos de integración. Ese cambio está verificado por lectura del YAML, sin una corrida remota todavía. Realiza estos pasos:
+El workflow [`build`](../.github/workflows/ci.yml) se ejecuta con cada `push` y `pull_request`, usando Python 3.11. Esta revisión añade un servicio efímero PostgreSQL 15 con healthcheck y `TEST_POSTGRES_DSN` para ejecutar los cuatro casos de integración. Ese cambio está verificado por lectura del YAML, sin una corrida remota todavía. Realiza estos pasos:
 
 1. Instala las dependencias de CI y el proyecto.
 2. Ejecuta `lint-imports --no-cache`.
@@ -48,7 +48,7 @@ El workflow [`build`](../../.github/workflows/ci.yml) se ejecuta con cada `push`
 
 El fallo de import-linter se propaga al job. No se utiliza `continue-on-error` para permitir una infracción de arquitectura. Cuando la regla falla, el build queda rojo y las pruebas posteriores se omiten.
 
-En las ramas cuyo nombre comienza con `test/arquitectura-`, el workflow instala Xvfb, xterm y scrot para guardar una captura del terminal real que ejecuta import-linter. El script [`verificar_arquitectura_ci.sh`](../../backend/scripts/verificar_arquitectura_ci.sh) guarda la imagen antes de devolver el código de salida original. En entornos sin esas herramientas, ejecuta el mismo linter y guarda su salida textual.
+En las ramas cuyo nombre comienza con `test/arquitectura-`, el workflow instala Xvfb, xterm y scrot para guardar una captura del terminal real que ejecuta import-linter. El script [`verificar_arquitectura_ci.sh`](../backend/scripts/verificar_arquitectura_ci.sh) guarda la imagen antes de devolver el código de salida original. En entornos sin esas herramientas, ejecuta el mismo linter y guarda su salida textual.
 
 ## Demostración de que la regla falla
 
@@ -69,9 +69,9 @@ Después se retiró la infracción mediante un commit de `git revert`, conservan
 
 ## Evidencia
 
-La verificación actual de concurrencia y fallos está en [evidencias-reserva](evidencias-reserva/README.md). Los registros siguientes conservan la demostración histórica de frameworks de noviembre; no son una ejecución remota de los cambios actuales.
+La verificación actual de concurrencia y fallos está en [evidencias-reserva](arquitectura/evidencias-reserva/README.md). Los registros siguientes conservan la demostración histórica de frameworks de noviembre; no son una ejecución remota de los cambios actuales.
 
-Los archivos de evidencia se conservan en [`evidencias-framework/`](evidencias-framework/). Los logs locales incluyen el commit, el comando y el código de salida. Las capturas provienen del terminal de Ubuntu del runner de GitHub Actions; no son imágenes recreadas a partir de un resultado esperado.
+Los archivos de evidencia se conservan en [`evidencias-framework/`](arquitectura/evidencias-framework/). Los logs locales incluyen el commit, el comando y el código de salida. Las capturas provienen del terminal de Ubuntu del runner de GitHub Actions; no son imágenes recreadas a partir de un resultado esperado.
 
 | Estado | Commit | Resultado local | GitHub Actions |
 | --- | --- | --- | --- |
@@ -80,18 +80,18 @@ Los archivos de evidencia se conservan en [`evidencias-framework/`](evidencias-f
 
 ### Captura roja
 
-![Terminal de CI: los dominios importan FastAPI, dos reglas BROKEN y código de salida 1](evidencias-framework/ci-rojo.png)
+![Terminal de CI: los dominios importan FastAPI, dos reglas BROKEN y código de salida 1](arquitectura/evidencias-framework/ci-rojo.png)
 
 ### Captura verde
 
-![Terminal de CI: cuatro reglas KEPT y código de salida 0 después de revertir los imports](evidencias-framework/ci-verde.png)
+![Terminal de CI: cuatro reglas KEPT y código de salida 0 después de revertir los imports](arquitectura/evidencias-framework/ci-verde.png)
 
 ### Logs y trazabilidad
 
-- Local rojo: [salida de arquitectura](evidencias-framework/local-rojo-arquitectura.txt) y [metadatos del commit y código de salida](evidencias-framework/local-rojo.json).
-- Local verde: [salida de arquitectura](evidencias-framework/local-verde-arquitectura.txt), [pruebas](evidencias-framework/local-verde-pruebas.txt) y [metadatos](evidencias-framework/local-verde.json).
-- CI rojo: [salida de arquitectura](evidencias-framework/ci-rojo-arquitectura.txt), [log completo del job](evidencias-framework/ci-rojo-job.txt) y [estados de los pasos obtenidos de GitHub](evidencias-framework/ci-rojo-jobs.json).
-- CI verde: [salida de arquitectura](evidencias-framework/ci-verde-arquitectura.txt), [resultado de las pruebas](evidencias-framework/ci-verde-pruebas.txt) y [estados de los pasos obtenidos de GitHub](evidencias-framework/ci-verde-jobs.json).
+- Local rojo: [salida de arquitectura](arquitectura/evidencias-framework/local-rojo-arquitectura.txt) y [metadatos del commit y código de salida](arquitectura/evidencias-framework/local-rojo.json).
+- Local verde: [salida de arquitectura](arquitectura/evidencias-framework/local-verde-arquitectura.txt), [pruebas](arquitectura/evidencias-framework/local-verde-pruebas.txt) y [metadatos](arquitectura/evidencias-framework/local-verde.json).
+- CI rojo: [salida de arquitectura](arquitectura/evidencias-framework/ci-rojo-arquitectura.txt), [log completo del job](arquitectura/evidencias-framework/ci-rojo-job.txt) y [estados de los pasos obtenidos de GitHub](arquitectura/evidencias-framework/ci-rojo-jobs.json).
+- CI verde: [salida de arquitectura](arquitectura/evidencias-framework/ci-verde-arquitectura.txt), [resultado de las pruebas](arquitectura/evidencias-framework/ci-verde-pruebas.txt) y [estados de los pasos obtenidos de GitHub](arquitectura/evidencias-framework/ci-verde-jobs.json).
 
 Los artefactos originales también están asociados a las ejecuciones: [rojo](https://github.com/francito69/ComedorUNI-GestionDeColas/actions/runs/43383539928/artifacts/14016769147) y [verde](https://github.com/francito69/ComedorUNI-GestionDeColas/actions/runs/43383718780/artifacts/14017891299). Se guardaron las copias anteriores en Git para conservar la evidencia cuando expiren los artefactos de Actions.
 

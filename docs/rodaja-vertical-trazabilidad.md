@@ -28,7 +28,7 @@ Esta revisión describe el recorrido implementado en la rama actual. Se verifica
 
 El [detalle C4 de Reserva](c4/img/Reserva.png) muestra el caso de uso, el puerto y sus dos adaptadores. En ejecución, el servicio selecciona PostgreSQL. [RepositorioTurnosMemoria](../backend/src/modules/colas/infraestructura/adaptador_memoria.py) es un sustituto de pruebas con `RLock`, sin persistencia PostgreSQL.
 
-El dominio depende del puerto. El adaptador PostgreSQL implementa ese contrato y utiliza `shared.db`; el dominio no conoce FastAPI, Redis, RabbitMQ ni la conexión SQL. Los [contratos de arquitectura](arquitectura/README.md) hacen cumplir esas restricciones. Otras consultas y cambios de estado todavía permanecen en `colas/service.py`: esta rodaja no acredita que todo el módulo ya tenga la misma separación.
+El dominio depende del puerto. El adaptador PostgreSQL implementa ese contrato y utiliza `shared.db`; el dominio no conoce FastAPI, Redis, RabbitMQ ni la conexión SQL. Los [contratos de arquitectura](arquitectura.md) hacen cumplir esas restricciones. Otras consultas y cambios de estado todavía permanecen en `colas/service.py`: esta rodaja no acredita que todo el módulo ya tenga la misma separación.
 
 ```mermaid
 sequenceDiagram
@@ -143,7 +143,7 @@ Los cambios posteriores del ticket emplean el [bus WebSocket](../backend/src/sha
 | [test_ws_bus.py](../backend/tests/test_ws_bus.py) | Entrega local dirigida y difusión al administrador de estado del servicio. | Redis y sockets simulados; no mide réplicas ni 500 conexiones. |
 | [Contratos de import-linter](../.importlinter) | Dominio sin frameworks, adaptadores ni `shared`; fronteras entre módulos. | Análisis de dependencias; no prueba comportamiento ni rendimiento. |
 
-La [evidencia actual](arquitectura/evidencias-reserva/README.md) conserva la suite ejecutada con PostgreSQL real y los cuatro contratos. Consultar [README](../README.md) e [instrucciones de arquitectura](arquitectura/README.md) para reproducirla. Sin `TEST_POSTGRES_DSN`, los cuatro casos PostgreSQL se omiten; el resultado local no acredita CI remota.
+La [evidencia actual](arquitectura/evidencias-reserva/README.md) conserva la suite ejecutada con PostgreSQL real y los cuatro contratos. Consultar [README](../README.md) e [instrucciones de arquitectura](arquitectura.md) para reproducirla. Sin `TEST_POSTGRES_DSN`, los cuatro casos PostgreSQL se omiten; el resultado local no acredita CI remota.
 
 Quedan pendientes la ejecución completa con app móvil, Redis, RabbitMQ y M5; las mediciones por red del despliegue completo y las pruebas de caída de infraestructura real. La verificación de reservas PostgreSQL y conflictos HTTP en proceso está realizada. El arranque completo desde copia limpia requiere los servicios y credenciales que faltan en este entorno.
 

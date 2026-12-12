@@ -19,7 +19,7 @@ Las imágenes con sufijo `-dark` y `-dark-key` se conservan como exportaciones a
 - **RepositorioTurnosPostgres:** `modules/colas/infraestructura/adaptador_postgres.py`. Implementa el puerto con `FOR UPDATE`, una conexión y commit o rollback; es el adaptador usado por la reserva real.
 - **RepositorioTurnosMemoria:** `modules/colas/infraestructura/adaptador_memoria.py`. Implementa el puerto con `RLock`; se muestra como sustituto de pruebas, sin conexión a PostgreSQL y sin implicar selección en producción.
 
-La flecha del caso de uso apunta al puerto. Las flechas de los adaptadores hacia el puerto indican implementación; el dominio no importa infraestructura ni `shared`. El diagrama conserva el acceso SQL de las otras operaciones del servicio: no presenta todo Colas como una refactorización ya completada. Véanse [ADR-003](../adr/ADR-003-control-concurrencia-asignacion-turnos.md) y [contratos de arquitectura](../arquitectura/README.md).
+La flecha del caso de uso apunta al puerto. Las flechas de los adaptadores hacia el puerto indican implementación; el dominio no importa infraestructura ni `shared`. El diagrama conserva el acceso SQL de las otras operaciones del servicio: no presenta todo Colas como una refactorización ya completada. Véanse [ADR-003](../adr/ADR-003-control-concurrencia-asignacion-turnos.md) y [contratos de arquitectura](../arquitectura.md).
 
 ## Identidad, Oferta y eventos
 
