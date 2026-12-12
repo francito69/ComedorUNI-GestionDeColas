@@ -8,7 +8,6 @@ import psycopg2
 import psycopg2.pool
 import pybreaker
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .modules.identidad.router import router as auth_router
@@ -23,6 +22,7 @@ from .modules.avisos.consumer import start as start_m4
 from .modules.seguimiento.consumer import start as start_m5
 from .shared.rabbitmq import estado as estado_rabbitmq, reenviar_pendientes_loop
 from .shared.ws_bus import start_ws_bus_listener
+from .shared.cors import configurar_cors
 
 
 async def _start_consumers_with_retry(max_attempts: int = 30, delay: int = 3):
@@ -79,13 +79,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="SW603 — Sistema de Comedor UNI", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+configurar_cors(app)
 
 
 @app.get("/ping")
