@@ -1,6 +1,6 @@
 # Leyenda — Modelo C4 de ComedorUNI
 
-Revisión: 22 de noviembre de 2026. La fuente de las vistas actuales es [workspace.dsl](workspace.dsl). Las rutas indicadas en las tecnologías son relativas a `backend/src`.
+Revisión: 12 de diciembre de 2026 (versión 2: textos acortados y verificados contra el código, notación C4 estándar). La fuente de las vistas actuales es [workspace.dsl](workspace.dsl). Las rutas indicadas en las tecnologías son relativas a `backend/src`.
 
 ## Vistas actuales
 
@@ -8,7 +8,7 @@ Revisión: 22 de noviembre de 2026. La fuente de las vistas actuales es [workspa
 - **Contenedores:** [Contenedores.png](img/Contenedores.png). Aplicación móvil, Backend (API y tareas asíncronas), PostgreSQL, Redis y RabbitMQ. Los workers y consumidores se inician en el mismo proceso del backend mediante el `lifespan` de `main.py`. No representan despliegues independientes.
 - **Componentes:** [Componentes.png](img/Componentes.png). Abre el backend para mostrar identidad, Colas, Oferta, Avisos, Seguimiento y el bus WebSocket. El detalle de [Reserva](img/Reserva.png) muestra el caso de uso, el puerto y los dos adaptadores; el detalle de [Menú](img/Menu.png) muestra la consulta contractual y su evento en memoria. Son tres vistas del mismo contenedor.
 
-Las imágenes con sufijo `-dark` y `-dark-key` se conservan como exportaciones anteriores. No representan la revisión actual. Un archivo `*-key.png` es una leyenda gráfica, no el diagrama principal. No se referencia `Contexto-dark.png`, que no existe.
+Las imágenes con sufijo `-dark` y `-dark-key` se conservan como exportaciones anteriores. No representan la revisión actual. Las leyendas vigentes son `Contexto-key.png`, `Contenedores-key.png`, `Componentes-key.png`, `Reserva-key.png` y `Menu-key.png`. Un archivo `*-key.png` es una leyenda gráfica, no el diagrama principal. No se referencia `Contexto-dark.png`, que no existe.
 
 ## Reserva de turnos y dirección de dependencias
 
@@ -24,7 +24,7 @@ La flecha del caso de uso apunta al puerto. Las flechas de los adaptadores hacia
 ## Identidad, Oferta y eventos
 
 - **Identidad:** `modules/identidad` administra sesiones `sid` en Redis para el flujo móvil de Colas y realiza comparación facial en `biometric.py`. La persistencia del estudiante está separada en `estudiante_repo.py`.
-- **Configuración y menú existente:** `modules/oferta/config` y `modules/oferta/menu/router.py`, `service.py` mantienen horarios, raciones y operaciones de menú.
+- **Configuración y menú existente:** `modules/oferta/config` y `modules/oferta/menu/router.py`, `service.py` mantienen horarios, raciones y operaciones de menú. La app móvil no tiene pantallas de administración: solo consume `GET /menu`; el administrador usa la API `/config` directamente.
 - **API contractual de Menú:** `modules/oferta/menu/adaptadores/http.py` expone `/v1/menu`, valida JWT y limita solicitudes mediante Redis. Usa `ConsultarMenu`, `RepositorioMenuPostgres` y los puertos de `domain/consulta.py` y `eventos.py`. La existencia del contrato no acredita que la app móvil ya lo consuma.
 - **MenuConsultado:** `composicion_menu.py` conecta `PublicadorEventosMemoria` con `HistorialConsultasMenu`. Es una entrega síncrona en el proceso y un historial en memoria; no viaja por RabbitMQ ni constituye auditoría durable.
 - **Avisos (M4):** `modules/avisos/consumer.py` recibe eventos de RabbitMQ y usa `shared/push.py` para Expo Push.
