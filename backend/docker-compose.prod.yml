@@ -87,6 +87,7 @@ services:
       REDIS_PORT: 6379
       MENU_JWT_KEY: ${MENU_JWT_KEY:-}
       MENU_JWT_ALGORITHM: ${MENU_JWT_ALGORITHM:-HS256}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:?falta RABBITMQ_USER en .env.prod}
