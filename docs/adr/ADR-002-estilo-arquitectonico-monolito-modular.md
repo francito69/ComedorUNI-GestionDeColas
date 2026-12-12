@@ -57,3 +57,23 @@ Los módulos se pueden ir mezclando sin darnos cuenta, y de hecho ya pasa, `queu
 No es grave todavía pero hay que cortarlo antes de que crezca, la idea es que la lógica vaya siempre en el `service.py` y revisarlo en los PR.
 
 Si algún día hay que separar un módulo en su propio servicio no va a ser tan simple como mover la carpeta, justamente por esas llamadas entre módulos.
+
+## Revisión del 12 de diciembre de 2026: alcance de puertos y adaptadores
+
+La revisión de la Entrega 1 pidió extender puertos y adaptadores «al resto del sistema». Decidimos no hacerlo en todos los módulos y dejar escrito hasta dónde llega.
+
+**Con dominio, puerto y adaptadores** (import-linter impide que el dominio importe framework, `shared` o infraestructura):
+
+- La reserva de turnos en Colas: `AsignarTurno` en `domain/casos_uso.py`, el puerto `RepositorioTurnos` y sus adaptadores de PostgreSQL y memoria (ADR-003).
+- La consulta contractual del menú en Oferta: `ConsultarMenu`, su puerto y los adaptadores HTTP, PostgreSQL y de seguridad (contrato OpenAPI v1.1.0).
+
+Son las dos reglas donde un error cuesta caro: raciones sobrevendidas y un contrato que consume otro equipo.
+
+**Sin puertos, por decisión:**
+
+- Identidad, Avisos y Seguimiento. Casi todo su código es transporte: scraping del portal, biometría con una librería externa, envío de push y guardar historial. No hay una regla propia que proteger; un puerto agregaría una capa sin reducir el costo de un cambio.
+- La configuración de horarios y raciones en Oferta: es un CRUD del administrador con validación de horas (`_validate_horas`), sin concurrencia ni consumidores externos.
+
+**Pendiente, registrado como deuda:** el llamado por grupos (`reasignacion.py`), la confirmación y el vencimiento de 3 minutos siguen en `colas/service.py` como scripts de transacción, junto al dominio. Es el ítem 6 del [backlog de deuda](../deuda.md), con prioridad baja frente a los ítems 1 a 5. El patrón para pagarlo ya existe: un caso de uso nuevo que use `RepositorioTurnos`, con pruebas de caracterización antes, como en el Lab 14.
+
+La regla para el código nuevo: si una regla de negocio necesita consistencia o la consume otro equipo, va en el dominio detrás de un puerto; si es transporte o CRUD, se queda en el `service.py` del módulo.
