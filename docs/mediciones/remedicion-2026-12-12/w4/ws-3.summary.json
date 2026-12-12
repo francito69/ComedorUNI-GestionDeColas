@@ -1,0 +1,107 @@
+{
+    "metrics": {
+        "ws_broadcast_rx": {
+            "rate": 15.46964844933843,
+            "count": 624
+        },
+        "ws_sin_snapshot": {
+            "count": 292,
+            "rate": 7.239002158985292
+        },
+        "data_received": {
+            "rate": 4388.223610129002,
+            "count": 177008
+        },
+        "vus": {
+            "min": 208,
+            "max": 208,
+            "value": 208
+        },
+        "vus_max": {
+            "value": 500,
+            "min": 500,
+            "max": 500
+        },
+        "checks": {
+            "passes": 416,
+            "fails": 584,
+            "thresholds": {
+                "rate>0.99": true
+            },
+            "value": 0.416
+        },
+        "ws_snapshot_ms": {
+            "avg": 204.4903846153846,
+            "min": 22,
+            "med": 217,
+            "max": 349,
+            "p(90)": 320.3,
+            "p(95)": 334,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "ws_session_duration": {
+            "min": 15.88,
+            "med": 50.6855,
+            "max": 40336.4757,
+            "p(90)": 40283.1496,
+            "p(95)": 40307.80819,
+            "avg": 16740.95933260001
+        },
+        "data_sent": {
+            "count": 48672,
+            "rate": 1206.6325790483977
+        },
+        "ws_sessions": {
+            "count": 500,
+            "rate": 12.395551642098102
+        },
+        "ws_connecting": {
+            "avg": 100.54557960000002,
+            "min": 15.0939,
+            "med": 48.70275,
+            "max": 336.1533,
+            "p(90)": 282.45773,
+            "p(95)": 307.0397349999999
+        },
+        "ws_msgs_received": {
+            "rate": 20.62619793245124,
+            "count": 832
+        },
+        "iteration_duration": {
+            "min": 15.88,
+            "med": 50.6855,
+            "max": 40336.4757,
+            "p(90)": 40283.61238,
+            "p(95)": 40307.80819,
+            "avg": 16741.108055000008
+        },
+        "iterations": {
+            "count": 500,
+            "rate": 12.395551642098102
+        }
+    },
+    "root_group": {
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "handshake 101": {
+                "name": "handshake 101",
+                "path": "::handshake 101",
+                "id": "612d6315ced588a60e29638017957425",
+                "passes": 208,
+                "fails": 292
+            },
+            "recibe snapshot": {
+                "name": "recibe snapshot",
+                "path": "::recibe snapshot",
+                "id": "5cfd42e9d3663220c658bb9fba2a76d9",
+                "passes": 208,
+                "fails": 292
+            }
+        },
+        "name": "",
+        "path": ""
+    }
+}
