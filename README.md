@@ -9,7 +9,7 @@ Sistema de turnos del comedor universitario: reserva de raciones, consulta de co
 | [backend](backend) | API, dominio, adaptadores, migraciones, consumidores y pruebas. |
 | [frontend/src](frontend/src) | Proyecto Expo: package.json, app.json y configuración de la app. |
 | [compose.yaml](compose.yaml) y [Dockerfile](Dockerfile) | Arranque completo desde la raíz e imagen de varias etapas sin privilegios. |
-| [Arquitectura](docs/arquitectura/README.md) | Contratos, comandos de pruebas y evidencias. |
+| [Arquitectura](docs/arquitectura.md) | Contratos, comandos de pruebas y evidencias. |
 | [C4](docs/c4/README.md) | Modelo DSL, figuras actuales y regeneración. |
 | [ADR](docs/adr) | Configuración, monolito modular y reserva transaccional. |
 | [Escenarios](docs/escenarios.md) | Criterios de aceptación y límites de la evidencia. |
@@ -140,7 +140,7 @@ py -3.11 -m venv .venv-contract
 git diff --check
 ```
 
-Los [contratos](docs/arquitectura/README.md) impiden dominio -> frameworks, adaptadores o shared y controlan fronteras entre módulos. La [CI](.github/workflows/ci.yml) conserva el job de arranque completo y añade PostgreSQL 15 al job de pruebas. Un resultado local no equivale a CI remota del commit conciliado.
+Los [contratos](docs/arquitectura.md) impiden dominio -> frameworks, adaptadores o shared y controlan fronteras entre módulos. La [CI](.github/workflows/ci.yml) conserva el job de arranque completo y añade PostgreSQL 15 al job de pruebas. Un resultado local no equivale a CI remota del commit conciliado.
 
 Cuatro casos de `test_reserva_postgres_integracion.py` usan PostgreSQL real y se omiten sin `TEST_POSTGRES_DSN`. Contra una base exclusiva de pruebas existente y con permisos para crear esquemas:
 
